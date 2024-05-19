@@ -1,25 +1,24 @@
-#include <sstream>
-#include <iomanip>
-
 #include "operation/field/setup.h"
 
-#include <boost/timer.hpp>
 #include <boost/test/unit_test.hpp>
+#include <boost/timer.hpp>
+#include <iomanip>
+#include <sstream>
 
 BOOST_AUTO_TEST_SUITE(field)
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_constructors, F, math::FieldTypes) {
   math::FieldFixture<F> f;
   BOOST_CHECK(f);  // Avoid unreferenced local variable warning.
-  BOOST_TEST_MESSAGE( "  Testing " << F::getName() );
+  BOOST_TEST_MESSAGE("  Testing " << F::getName());
   // Default constructor
   // F xx;
   // BOOST_WARN_MESSAGE(!xx.template is<0>(),
   //                    "Element should not be set on default constructor" );
   F x(0);
-  BOOST_CHECK(x.template is<0>() );
-  BOOST_CHECK(x.isPositive() );
-  BOOST_CHECK(!x.hasInverse() );
+  BOOST_CHECK(x.template is<0>());
+  BOOST_CHECK(x.isPositive());
+  BOOST_CHECK(!x.hasInverse());
 
   for (int i = -10; i < 0; ++i) {
     F y(i);
@@ -45,7 +44,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_constructors, F, math::FieldTypes) {
   BOOST_CHECK(z.hasInverse());
 
   // Check copy constructor
-  F q = y+z;
+  F q = y + z;
   BOOST_CHECK(q.template is<0>());
 }
 
@@ -59,8 +58,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(setTo_is_operations, F, math::FieldTypes) {
 
   x.template setTo<1>();
   BOOST_CHECK_EQUAL(x, F(1));
-  BOOST_CHECK_MESSAGE(x.template is<1>()," for field " << F::getName());
-  BOOST_CHECK_MESSAGE(!x.template is<0>()," for field " << F::getName());
+  BOOST_CHECK_MESSAGE(x.template is<1>(), " for field " << F::getName());
+  BOOST_CHECK_MESSAGE(!x.template is<0>(), " for field " << F::getName());
   BOOST_CHECK(x.is(1));
 
   x.template setTo<-1>();
@@ -72,26 +71,26 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(setTo_is_operations, F, math::FieldTypes) {
   x.template setTo<0>();
   BOOST_CHECK_EQUAL(x, F(0));
   BOOST_CHECK_MESSAGE(x.template is<0>(),
-      "x.template is<0>() failed, for x==" << x
-      << "for field " << F::getName());
-  BOOST_CHECK_MESSAGE(x.is(0),
-      "x.is(0) failed, for x==" << x << " for field " << F::getName());
+                      "x.template is<0>() failed, for x==" << x << "for field "
+                                                           << F::getName());
+  BOOST_CHECK_MESSAGE(
+      x.is(0), "x.is(0) failed, for x==" << x << " for field " << F::getName());
 
   x.template setTo<-101>();
-  BOOST_CHECK_EQUAL( x, -F(101) );
-  BOOST_CHECK_MESSAGE( x.template is<-101>(),
-      "x.template is<-101>() failed, x==" << x
-      << " for field " << F::getName());
-  BOOST_CHECK_MESSAGE( x.is(-101),
-      "x.is(-101) failed, x==" << x << " for field " << F::getName());
+  BOOST_CHECK_EQUAL(x, -F(101));
+  BOOST_CHECK_MESSAGE(x.template is<-101>(),
+                      "x.template is<-101>() failed, x==" << x << " for field "
+                                                          << F::getName());
+  BOOST_CHECK_MESSAGE(x.is(-101), "x.is(-101) failed, x==" << x << " for field "
+                                                           << F::getName());
 
   x.setTo(-202);
   BOOST_CHECK_EQUAL(x, -F(202));
   BOOST_CHECK_MESSAGE(x.template is<-202>(),
-      "x.template is<-202>() failed, x==" << x
-      << " for field " << F::getName());
-  BOOST_CHECK_MESSAGE(x.is(-202),
-      "x.is(-202) failed,  x==" << x << " for field " << F::getName());
+                      "x.template is<-202>() failed, x==" << x << " for field "
+                                                          << F::getName());
+  BOOST_CHECK_MESSAGE(x.is(-202), "x.is(-202) failed,  x=="
+                                      << x << " for field " << F::getName());
 }
 
 //=============================================================================
@@ -107,7 +106,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(random, F, math::FieldTypes) {
     x.invertableRandom();  // Check that random does not return anything higher
                            // than supported MOD.
     y.template setTo<-1>();
-    F z = x+y;
+    F z = x + y;
     // Stream to string
     char strBuf[100];
     z.toString(strBuf);
@@ -117,16 +116,18 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(random, F, math::FieldTypes) {
     iss >> q;
     if (iss) {
       BOOST_CHECK_MESSAGE(z.is(q), i << " z==" << z << " and q==" << q
-          << " buf==" << strBuf << " for " << F::getName());
-      BOOST_CHECK_MESSAGE(x==(z+F(1))," x==" << x << " and z==" << z
-          << " for " << F::getName());
-      BOOST_CHECK_MESSAGE(x.is(q+1), " x=="<< x <<" and q==" << q
-          << " for " << F::getName());
+                                     << " buf==" << strBuf << " for "
+                                     << F::getName());
+      BOOST_CHECK_MESSAGE(x == (z + F(1)), " x==" << x << " and z==" << z
+                                                  << " for " << F::getName());
+      BOOST_CHECK_MESSAGE(x.is(q + 1), " x==" << x << " and q==" << q << " for "
+                                              << F::getName());
       BOOST_CHECK_MESSAGE(iss.eof(), "Input stream is not fully read in");
     } else {
-      BOOST_WARN_MESSAGE(false, "Failed to read in '" << strBuf
-          << "' into integer of " << sizeof(q)
-          << " bytes for " << F::getName());
+      BOOST_WARN_MESSAGE(false, "Failed to read in '"
+                                    << strBuf << "' into integer of "
+                                    << sizeof(q) << " bytes for "
+                                    << F::getName());
     }
   }
 }
@@ -139,11 +140,15 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(field_size, F, math::FieldTypes) {
   BOOST_TEST_MESSAGE("    sizeof(F)==" << sizeof(F));
   BOOST_TEST_MESSAGE("    sizeof(void*)==" << sizeof(void*));
   // Test that field size is at least of pointer size.
-  BOOST_WARN_MESSAGE(sizeof(F) >= sizeof(void*),F::getName() << " of size "
-      << sizeof(F) << " is less than sizeof(void*)" << sizeof(void*));
+  BOOST_WARN_MESSAGE(sizeof(F) >= sizeof(void*),
+                     F::getName()
+                         << " of size " << sizeof(F)
+                         << " is less than sizeof(void*)" << sizeof(void*));
   // Warn if it is larger than a pointer size.
-  BOOST_WARN_MESSAGE(sizeof(F) <= sizeof(void*),F::getName() << " of size "
-      << sizeof(F) << "is greater than sizeof(void*)" << sizeof(void*));
+  BOOST_WARN_MESSAGE(sizeof(F) <= sizeof(void*),
+                     F::getName()
+                         << " of size " << sizeof(F)
+                         << "is greater than sizeof(void*)" << sizeof(void*));
   BOOST_CHECK(F::getSize() > (1 << 16));
 }
 
@@ -156,9 +161,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(field_name, F, math::FieldTypes) {
   std::string name1Str = name1;
   const char* name2 = F::getName();
   std::string name2Str = name2;
-  //BOOST_CHECK_EQUAL(name1, name2); // Returned same address.
-  BOOST_CHECK_EQUAL(name1Str, name2Str); // Returned same value.
-  BOOST_CHECK(name1Str.size() > 0); // Is not empty string.
+  // BOOST_CHECK_EQUAL(name1, name2); // Returned same address.
+  BOOST_CHECK_EQUAL(name1Str, name2Str);  // Returned same value.
+  BOOST_CHECK(name1Str.size() > 0);       // Is not empty string.
 }
 
 //=============================================================================
@@ -185,7 +190,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(invert, F, math::FieldTypes) {
 
   F x(-1);
   F y = x.getInverse();
-  BOOST_CHECK_MESSAGE(x==y, "is x==y with x=" << x << " y=" << y);
+  BOOST_CHECK_MESSAGE(x == y, "is x==y with x=" << x << " y=" << y);
   y = F(2);
   x = y;
   y.invert();
@@ -215,12 +220,12 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(sqr, F, math::FieldTypes) {
   s1.sqr();
   BOOST_CHECK_EQUAL(s1, F(256));
   s1.sqr();
-  BOOST_CHECK_EQUAL(s1, F(256)*F(256));
+  BOOST_CHECK_EQUAL(s1, F(256) * F(256));
 }
 
-BOOST_AUTO_TEST_CASE_TEMPLATE( powerBy, F, math::FieldTypes ) {
+BOOST_AUTO_TEST_CASE_TEMPLATE(powerBy, F, math::FieldTypes) {
   math::FieldFixture<F> f;
-  BOOST_CHECK( f ); // Avoid unreferenced local variable warning.
+  BOOST_CHECK(f);  // Avoid unreferenced local variable warning.
   BOOST_TEST_MESSAGE("  Testing " << F::getName());
   F s1;
 
@@ -268,7 +273,6 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(square_root, F, math::FieldTypes) {
     sq = v.getSqrt();
     BOOST_CHECK_EQUAL(sq, F(1));
   }
-
 }
 
 template <typename F>
@@ -284,7 +288,7 @@ void powerBy2p(int d, F* val) {
   }
 }
 
-BOOST_AUTO_TEST_CASE_TEMPLATE( primitive_roots, F, math::FieldTypes) {
+BOOST_AUTO_TEST_CASE_TEMPLATE(primitive_roots, F, math::FieldTypes) {
   math::FieldFixture<F> f;
   BOOST_CHECK(f);  // Avoid unreferenced local variable warning.
 
@@ -305,9 +309,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE( primitive_roots, F, math::FieldTypes) {
     BOOST_CHECK_EQUAL(omega2, F(1));
     BOOST_CHECK_EQUAL(primRoots[i].getInverse(), primRootsInv[i]);
   }
-  BOOST_CHECK_EQUAL(primRoots[0],F(-1));
+  BOOST_CHECK_EQUAL(primRoots[0], F(-1));
   for (unsigned int i = 1; i < order; ++i) {
-    BOOST_CHECK_EQUAL(primRoots[i] * primRoots[i], primRoots[i-1]);
+    BOOST_CHECK_EQUAL(primRoots[i] * primRoots[i], primRoots[i - 1]);
   }
 
   const F* roots = F::getPrimRoots();
@@ -344,9 +348,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(fourier_order, F, math::FieldTypes) {
 
     // check that omega^(n/t)-1 has inverse of t=2
     omega2 = omega;
-    powerBy2p<F>(depth-1, &omega2); // omega^(n/2)
+    powerBy2p<F>(depth - 1, &omega2);  // omega^(n/2)
     BOOST_CHECK(omega2 != F(1));
-    BOOST_CHECK((omega2-F(1)).hasInverse());
+    BOOST_CHECK((omega2 - F(1)).hasInverse());
 
     omega = omega.getSqrt();
     if (omega.hasInverse()) {
@@ -363,25 +367,25 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(fourier_order, F, math::FieldTypes) {
 
   // static long double size()
   long double size = F::getSize();
-  BOOST_TEST_MESSAGE("Field size "
-      << std::fixed << std::setprecision(30) << size);
+  BOOST_TEST_MESSAGE("Field size " << std::fixed << std::setprecision(30)
+                                   << size);
   BOOST_CHECK(size >= (static_cast<uint64_t>(1) << depth));
   // Check that size-1 is divisible by 2^depth.
-  long double rem = std::fmod(size - 1,
-      static_cast<long double>(static_cast<uint64_t>(1) << depth));
+  long double rem = std::fmod(
+      size - 1, static_cast<long double>(static_cast<uint64_t>(1) << depth));
   BOOST_CHECK_EQUAL(rem, 0);
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(fromString, F, math::FieldTypes) {
   math::FieldFixture<F> f;
-  BOOST_CHECK( f ); // Avoid unreferenced local variable warning.
+  BOOST_CHECK(f);  // Avoid unreferenced local variable warning.
   BOOST_TEST_MESSAGE("  Testing " << F::getName());
   F s;
   BOOST_CHECK(math::field::util::fromString("-101", &s));
   // Check constructor from string.
-  BOOST_CHECK_MESSAGE(s.isNegative(), "with s=" << s );
-  //BOOST_CHECK_EQUAL( s , F(-101) );
-  //BOOST_CHECK( s == F(-101) );
+  BOOST_CHECK_MESSAGE(s.isNegative(), "with s=" << s);
+  // BOOST_CHECK_EQUAL( s , F(-101) );
+  // BOOST_CHECK( s == F(-101) );
   BOOST_CHECK_MESSAGE(s.template is<-101>(), "with s=" << s);
   BOOST_CHECK_MESSAGE(s.is(-101), "with s=" << s);
   BOOST_CHECK_MESSAGE(s.hasInverse(), "with s=" << s);
@@ -393,7 +397,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(fromString, F, math::FieldTypes) {
   F x(-1);
   x.toDebugString(buffer);
   BOOST_TEST_MESSAGE("  debug str for -1: " << buffer);
-  BOOST_CHECK_EQUAL( x, F(-1));
+  BOOST_CHECK_EQUAL(x, F(-1));
   BOOST_CHECK(x.template is<-1>());
 
   BOOST_CHECK(!math::field::util::fromString("", &s));
@@ -435,29 +439,31 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(toString, F, math::FieldTypes) {
 
   if (math::field::util::fromString<F>(buf, &x)) {
     BOOST_CHECK_MESSAGE(z == x, "z == x with z ==" << z << " and x == " << x
-        << " and buf == " << buf << " for " << F::getName());
+                                                   << " and buf == " << buf
+                                                   << " for " << F::getName());
   } else {
     BOOST_ERROR("Failed to convert back to field: " << buf);
   }
-/*
-  x.template setTo<0>();
-  for (int i = (buf[0]=='-')?1:0; buf[i]; ++i) {
-    x *= F(10);
-    x += F(buf[i]-'0');
-  }
-  if (buf[0]=='-') {
-    x.negate();
-  }
-  BOOST_CHECK_MESSAGE(z==x, "z==x with z=="<<z<<" and x==" << x
-    << " and buf==" << buf << " for " << F::getName());
-*/
+  /*
+    x.template setTo<0>();
+    for (int i = (buf[0]=='-')?1:0; buf[i]; ++i) {
+      x *= F(10);
+      x += F(buf[i]-'0');
+    }
+    if (buf[0]=='-') {
+      x.negate();
+    }
+    BOOST_CHECK_MESSAGE(z==x, "z==x with z=="<<z<<" and x==" << x
+      << " and buf==" << buf << " for " << F::getName());
+  */
   delete[] buf;
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(mult_eq, F, math::FieldTypes) {
-  math::FieldFixture<F> f; BOOST_CHECK( f ); // avoid unreferenced local variable warning
-  BOOST_TEST_MESSAGE( "  Testing " << F::getName() );
-  //F& F::operator*=(const F& m);
+  math::FieldFixture<F> f;
+  BOOST_CHECK(f);  // avoid unreferenced local variable warning
+  BOOST_TEST_MESSAGE("  Testing " << F::getName());
+  // F& F::operator*=(const F& m);
   F x(-1);
   F y(-1);
   x *= y;
@@ -492,15 +498,15 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(negate, F, math::FieldTypes) {
 
   F y = -x;  // operator-
   BOOST_CHECK_MESSAGE(y.isNegative(),
-      "Is y negative with y=-x=" << y << " and x=" << x);
+                      "Is y negative with y=-x=" << y << " and x=" << x);
 
   x.negate();
 
-  BOOST_CHECK_EQUAL(x,y);
+  BOOST_CHECK_EQUAL(x, y);
 
   BOOST_CHECK_MESSAGE(x.template is<-1>(), "Is x == -1 with x=" << x);
   BOOST_CHECK_MESSAGE((-x) == (-(-(-x))),
-      "Is -x == -(-(-x)) with x=" << x); // operator-
+                      "Is -x == -(-(-x)) with x=" << x);  // operator-
   BOOST_CHECK_MESSAGE((-x).template is<1>(), "Is -x==1 with x=" << x);
   x.negate();
   BOOST_CHECK_MESSAGE(x.isPositive(), " with x=" << x);
@@ -514,8 +520,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(negate, F, math::FieldTypes) {
   x /= F(2);
   y /= F(2);
   BOOST_CHECK_MESSAGE(x.isPositive(), "isPositive with x=-1/2==" << x);
-  BOOST_CHECK_MESSAGE((-x).isNegative(),
-      "(-x).isNegative() with x=(-1/2)==" << x << " and -x==" << -x);
+  BOOST_CHECK_MESSAGE((-x).isNegative(), "(-x).isNegative() with x=(-1/2)=="
+                                             << x << " and -x==" << -x);
   BOOST_CHECK_MESSAGE(y.isNegative(), "isNegative with y=1/2==" << y);
   x.negate();
   y.negate();
@@ -525,7 +531,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(negate, F, math::FieldTypes) {
   y += F(1);
   BOOST_CHECK_MESSAGE(x.isPositive(), "isPositive with x=1/2-1==" << x);
   BOOST_CHECK_MESSAGE(y.isNegative(), "isNegative with y=-1/2+1==" << y);
-  BOOST_CHECK_MESSAGE(x + y == F(0),"x+y==0 with x=="<<x<< " y==" << y);
+  BOOST_CHECK_MESSAGE(x + y == F(0), "x+y==0 with x==" << x << " y==" << y);
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(add_eq, F, math::FieldTypes) {
@@ -559,10 +565,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(add_eq, F, math::FieldTypes) {
   x.template setTo<-441849981>();
   z = x + y;
   BOOST_CHECK_EQUAL(x - F(1), z);
-
 }
 
-BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_operations, F, math::FieldTypes)  {
+BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_operations, F, math::FieldTypes) {
   math::FieldFixture<F> f;
   BOOST_CHECK(f);  // Avoid unreferenced local variable warning.
   BOOST_TEST_MESSAGE("  Testing " << F::getName());
@@ -573,7 +578,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_operations, F, math::FieldTypes)  {
   F y2;
   y2.template setTo<0>();
   BOOST_CHECK(y2.template is<0>());
-  y2-=x;
+  y2 -= x;
   BOOST_CHECK(y2.template is<-1>());
   // /=
   // x.inverse()
@@ -598,7 +603,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_operations, F, math::FieldTypes)  {
   BOOST_CHECK_EQUAL(p1.getPow(0), F(1));
   BOOST_CHECK_EQUAL(p1.getPow(1), p1);
   BOOST_CHECK_EQUAL(p1.getPow(2), p2);
-  BOOST_CHECK_EQUAL(p1.getPow(4), p2*p2);
+  BOOST_CHECK_EQUAL(p1.getPow(4), p2 * p2);
   BOOST_CHECK_EQUAL(p1.getPow(4), F(16));
 
   // void random()
@@ -620,14 +625,14 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_operations, F, math::FieldTypes)  {
   // std::ostream& operator<<(std::ostream& os, const F& f);
 }
 
-BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_det,F,math::FieldTypes)  {
+BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_det, F, math::FieldTypes) {
   math::FieldFixture<F> f;
   BOOST_CHECK(f);  // Avoid unreferenced local variable warning.
   BOOST_TEST_MESSAGE("  Testing " << F::getName());
   // 3x3 identity matrix.
   F mtx[9];
   mtx[0].template setTo<1>();
-  mtx[1].template setTo<0>(); 
+  mtx[1].template setTo<0>();
   mtx[2].template setTo<0>();
   mtx[3].template setTo<0>();
   mtx[4].template setTo<1>();
@@ -649,30 +654,34 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_det,F,math::FieldTypes)  {
 
   boost::timer t;
   const int sz = 11;
-  boost::shared_ptr<F> mtxptr(F::allocSq(sz),F::dealloc);
+  boost::shared_ptr<F> mtxptr(F::allocSq(sz), F::dealloc);
   F* mtx3 = mtxptr.get();
   for (int i = 0; i < sz; i++) {
     for (int j = 0; j < sz; j++) {
-      mtx3[i*sz+j].template setTo<0>();
+      mtx3[i * sz + j].template setTo<0>();
     }
   }
-  BOOST_TEST_MESSAGE("Constructed " << sz << "x" << sz << " on heap in " << t.elapsed() << "s");
+  BOOST_TEST_MESSAGE("Constructed " << sz << "x" << sz << " on heap in "
+                                    << t.elapsed() << "s");
   t.restart();
   for (int i = 0; i < sz; i++) {
-    mtx3[(sz-1)*(i+1)].template setTo<1>();
+    mtx3[(sz - 1) * (i + 1)].template setTo<1>();
   }
   BOOST_TEST_MESSAGE("Filled diagonal in " << t.elapsed() << "s");
   for (int i = 0; i < sz; i++) {
     for (int j = 0; j < sz; j++) {
-      if ((sz-i-1) == j) BOOST_CHECK(mtx3[i*sz+j].template is<1>());
-      else BOOST_CHECK(mtx3[i*sz+j].template is<0>());
+      if ((sz - i - 1) == j)
+        BOOST_CHECK(mtx3[i * sz + j].template is<1>());
+      else
+        BOOST_CHECK(mtx3[i * sz + j].template is<0>());
     }
   }
 
   t.restart();
   math::field::util::det<F>(&dest, mtx3, sz);
-  BOOST_TEST_MESSAGE("Computed Determinant " << dest << " in " << t.elapsed() << "s");
-  BOOST_CHECK( (sz>>1)&1?dest.template is<-1>():dest.template is<1>() );
+  BOOST_TEST_MESSAGE("Computed Determinant " << dest << " in " << t.elapsed()
+                                             << "s");
+  BOOST_CHECK((sz >> 1) & 1 ? dest.template is<-1>() : dest.template is<1>());
 }
 
 //=============================================================================

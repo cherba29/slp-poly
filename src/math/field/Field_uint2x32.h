@@ -6,8 +6,9 @@
  */
 
 #include <math/Base.h>
-#include <math/util/random.h> 
+#include <math/util/random.h>
 #include <math/util/static.h>
+
 #include <boost/scoped_array.hpp>
 
 namespace math::field {
@@ -33,9 +34,9 @@ namespace math::field {
  * and strings.
  */
 
-template <uint32_t MOD1,uint32_t MOD2>
+template <uint32_t MOD1, uint32_t MOD2>
 class Field_uint2x32 {
-public:
+ public:
   typedef typename TypeInfo<uint32_t>::signed_type sbase_type;
   typedef typename TypeInfo<uint32_t>::unsigned_type ubase_type;
 
@@ -43,7 +44,7 @@ public:
   /**
    * @brief Default constructor, constructs without initialization
    */
-  __forceinline Field_uint2x32() { }
+  __forceinline Field_uint2x32() {}
 
   /**
    * @brief Initialize field from an unsigned integer,
@@ -75,8 +76,8 @@ public:
    */
   template <int VAL>
   __forceinline void setTo() {
-    val1_ = mod<VAL,MOD1>::VALUE;
-    val2_ = mod<VAL,MOD2>::VALUE;
+    val1_ = mod<VAL, MOD1>::VALUE;
+    val2_ = mod<VAL, MOD2>::VALUE;
   }
 
   /**
@@ -101,20 +102,18 @@ public:
   /**
    * @brief Returns true if this instance equivalent to given integer.
    */
-  template <int VAL> __forceinline
-  bool is() const {
-    return val1_ == mod<VAL,MOD1>::VALUE && val2_ == mod<VAL,MOD2>::VALUE;
+  template <int VAL>
+  __forceinline bool is() const {
+    return val1_ == mod<VAL, MOD1>::VALUE && val2_ == mod<VAL, MOD2>::VALUE;
   }
 
   /**
    * @brief Returns true if this instance equivalent to given integer.
    */
-  __forceinline
-  bool is(sbase_type val) const {
-    return (val>=0)
-        ? ((val1_ == val % MOD1) && (val2_ == val % MOD2))
-        : ((val1_ == (MOD1 - ((-val) % MOD1)))
-            && (val2_ == (MOD2 - ((-val) % MOD2))));
+  __forceinline bool is(sbase_type val) const {
+    return (val >= 0) ? ((val1_ == val % MOD1) && (val2_ == val % MOD2))
+                      : ((val1_ == (MOD1 - ((-val) % MOD1))) &&
+                         (val2_ == (MOD2 - ((-val) % MOD2))));
   }
 
   /**
@@ -123,9 +122,9 @@ public:
    * @see isNegative()
    */
   __forceinline bool isPositive() const {
-    std::pair<ubase_type,ubase_type> rads = mixedRadix();
+    std::pair<ubase_type, ubase_type> rads = mixedRadix();
     return rads.first < MOD1 - rads.first;
-   }
+  }
 
   /**
    * @brief Returns true if value is larger than size()/2
@@ -133,7 +132,7 @@ public:
    * @see isPositive()
    */
   __forceinline bool isNegative() const {
-    std::pair<ubase_type,ubase_type> rads = mixedRadix();
+    std::pair<ubase_type, ubase_type> rads = mixedRadix();
     return (rads.first >= MOD1 - rads.first);
   }
 
@@ -142,7 +141,7 @@ public:
    * For a field only 0 does not have it.
    * For a domain many non-zero elements will have no inverse.
    */
-  __forceinline bool hasInverse() const {	return val1_ && val2_; }
+  __forceinline bool hasInverse() const { return val1_ && val2_; }
 
   //### Modifiers ##############################################################
 
@@ -151,16 +150,16 @@ public:
    * @see operator-()
    * @see operator-=(Field)
    */
-  __forceinline Field_uint2x32<MOD1,MOD2>& negate() {
-    if (val1_)	val1_ = MOD1 - val1_;
-    if (val2_)	val2_ = MOD2 - val2_;
+  __forceinline Field_uint2x32<MOD1, MOD2>& negate() {
+    if (val1_) val1_ = MOD1 - val1_;
+    if (val2_) val2_ = MOD2 - val2_;
     return *this;
   }
 
   /**
    * @brief Swap values of two fields elements
    */
-  __forceinline void swap(Field_uint2x32& f) { 
+  __forceinline void swap(Field_uint2x32& f) {
     ubase_type tmp = val1_;
     val1_ = f.val1_;
     f.val1_ = tmp;
@@ -173,13 +172,13 @@ public:
    * @brief set field element to its multiplicative inverse
    *        The algorithm is based on Euclidian GCD algorithm
    */
-  __forceinline Field_uint2x32<MOD1,MOD2>& invert();
+  __forceinline Field_uint2x32<MOD1, MOD2>& invert();
 
   /**
    *  @brief Squares itself.
    *  @return reference to itself
    */
-  __forceinline Field_uint2x32<MOD1,MOD2>& sqr();
+  __forceinline Field_uint2x32<MOD1, MOD2>& sqr();
 
   /**
    * @brief Raise this instance to given power.
@@ -187,7 +186,7 @@ public:
    *        in the integer.
    * @see getPow
    */
-  __forceinline Field_uint2x32<MOD1,MOD2>& powerBy(unsigned int p);
+  __forceinline Field_uint2x32<MOD1, MOD2>& powerBy(unsigned int p);
 
   //** Calculators **********************************************************
   /**
@@ -269,94 +268,90 @@ public:
    * @see add
    * @see operator+=
    */
-  template <uint32_t M1,uint32_t M2>
-  friend Field_uint2x32<M1,M2> operator+(const Field_uint2x32<M1,M2>& left,
-                                         const Field_uint2x32<M1,M2>& right);
+  template <uint32_t M1, uint32_t M2>
+  friend Field_uint2x32<M1, M2> operator+(const Field_uint2x32<M1, M2>& left,
+                                          const Field_uint2x32<M1, M2>& right);
 
   /**
    * @brief Subtract value from this instance returning the difference
    * @see subtract
    */
-  template <uint32_t M1,uint32_t M2>
-  friend Field_uint2x32<M1,M2> operator-(const Field_uint2x32<M1,M2>& left,
-                                         const Field_uint2x32<M1,M2>& right);
+  template <uint32_t M1, uint32_t M2>
+  friend Field_uint2x32<M1, M2> operator-(const Field_uint2x32<M1, M2>& left,
+                                          const Field_uint2x32<M1, M2>& right);
 
   /**
    * @brief Returns (left * right) % modulus.
    */
-  template <uint32_t M1,uint32_t M2>
-  friend Field_uint2x32<M1,M2> operator*(const Field_uint2x32<M1,M2>& left,
-                                         const Field_uint2x32<M1,M2>& right);
+  template <uint32_t M1, uint32_t M2>
+  friend Field_uint2x32<M1, M2> operator*(const Field_uint2x32<M1, M2>& left,
+                                          const Field_uint2x32<M1, M2>& right);
 
   /**
    * @brief Returns new instance which is division of this by given instance.
    * @see divide
    */
-  template <uint32_t M1,uint32_t M2>
-  friend Field_uint2x32<M1,M2> operator/(const Field_uint2x32<M1,M2>& left,
-                                         const Field_uint2x32<M1,M2>& right);
+  template <uint32_t M1, uint32_t M2>
+  friend Field_uint2x32<M1, M2> operator/(const Field_uint2x32<M1, M2>& left,
+                                          const Field_uint2x32<M1, M2>& right);
 
   /**
    * @brief Returns true iff this instance and right are equal.
    *        Identical to equals member function
    * @see operator!=
    */
-  template <uint32_t M1,uint32_t M2>
-  friend bool operator==(const Field_uint2x32<M1,M2>& left,
-                         const Field_uint2x32<M1,M2>& right);
+  template <uint32_t M1, uint32_t M2>
+  friend bool operator==(const Field_uint2x32<M1, M2>& left,
+                         const Field_uint2x32<M1, M2>& right);
 
   /**
    * @brief Returns true iff this instance and right are not equal.
    * @see operator==
    */
-  template <uint32_t M1,uint32_t M2>
-  friend bool operator!=(const Field_uint2x32<M1,M2>& left,
-                         const Field_uint2x32<M1,M2>& right);
+  template <uint32_t M1, uint32_t M2>
+  friend bool operator!=(const Field_uint2x32<M1, M2>& left,
+                         const Field_uint2x32<M1, M2>& right);
 
   //#### Static members ########################################################
 
   /** Maximum string representation for any element of the field */
   static int getMaxStringRepLength() {
-    return sizeof(ubase_type)*2*5;
-      /* 5 dec digits per byte with +/- with null terminator */
+    return sizeof(ubase_type) * 2 * 5;
+    /* 5 dec digits per byte with +/- with null terminator */
   }
-  static int getMaxDebugStringRepLength() { return sizeof(ubase_type)*2*5; }
+  static int getMaxDebugStringRepLength() { return sizeof(ubase_type) * 2 * 5; }
 
   /**
    * @brief Returns the largest number this class can represent
    */
-  static long double getSize() { return static_cast<long double>(MOD1)*MOD2; }
+  static long double getSize() { return static_cast<long double>(MOD1) * MOD2; }
 
   /**
    * @brief Initializes the class's random number generator.
    */
-  //static void randomInit(unsigned int seed);
+  // static void randomInit(unsigned int seed);
 
-  __forceinline static
-  void add(Field_uint2x32<MOD1,MOD2>* dest,
-           const Field_uint2x32<MOD1,MOD2>& src1,
-           const Field_uint2x32<MOD1,MOD2>& src2);
+  __forceinline static void add(Field_uint2x32<MOD1, MOD2>* dest,
+                                const Field_uint2x32<MOD1, MOD2>& src1,
+                                const Field_uint2x32<MOD1, MOD2>& src2);
 
-  __forceinline static
-  void subtract(Field_uint2x32<MOD1,MOD2>* dest,
-                const Field_uint2x32<MOD1,MOD2>& src1,
-                const Field_uint2x32& src2);
+  __forceinline static void subtract(Field_uint2x32<MOD1, MOD2>* dest,
+                                     const Field_uint2x32<MOD1, MOD2>& src1,
+                                     const Field_uint2x32& src2);
 
-  __forceinline static
-  void neg(Field_uint2x32<MOD1,MOD2>* dest,
-           const Field_uint2x32<MOD1,MOD2>& src);
+  __forceinline static void neg(Field_uint2x32<MOD1, MOD2>* dest,
+                                const Field_uint2x32<MOD1, MOD2>& src);
 
-  __forceinline static
-  void multiply(Field_uint2x32* dest,
-                const Field_uint2x32& src1, const Field_uint2x32& src2);
+  __forceinline static void multiply(Field_uint2x32* dest,
+                                     const Field_uint2x32& src1,
+                                     const Field_uint2x32& src2);
 
-  __forceinline static
-  void divide(Field_uint2x32* dest,
-              const Field_uint2x32& src1,
-              const Field_uint2x32& src2);
+  __forceinline static void divide(Field_uint2x32* dest,
+                                   const Field_uint2x32& src1,
+                                   const Field_uint2x32& src2);
 
-  __forceinline static
-  void pow(Field_uint2x32* dest, const Field_uint2x32& src, unsigned int p);
+  __forceinline static void pow(Field_uint2x32* dest, const Field_uint2x32& src,
+                                unsigned int p);
 
   __forceinline static Field_uint2x32* alloc(unsigned int size);
   __forceinline static void dealloc(Field_uint2x32*);
@@ -365,8 +360,8 @@ public:
   __forceinline static Field_uint2x32* allocSq2p(unsigned int size);
 
   __forceinline static const Field_uint2x32* getPrimRoots() {
-      if (!initialized) init();
-      return primRoots;
+    if (!initialized) init();
+    return primRoots;
   }
   __forceinline static const Field_uint2x32* getPrimRootInvs() {
     if (!initialized) init();
@@ -379,14 +374,14 @@ public:
     buff[12] = '0' + ((sizeof(ubase_type) * 8) / 10) % 10;
     buff[13] = '0' + (sizeof(ubase_type) * 8) % 10;
     ubase_type num = MOD1;
-    int i = BUF_SIZE-2;
-    while(num > 0) {
+    int i = BUF_SIZE - 2;
+    while (num > 0) {
       buff[i--] = '0' + (num % 10);
       num /= 10;
     }
-    buff[i--]='_';
+    buff[i--] = '_';
     num = MOD2;
-    while(num > 0) {
+    while (num > 0) {
       buff[i--] = '0' + (num % 10);
       num /= 10;
     }
@@ -395,28 +390,27 @@ public:
     for (j = 15, i++; i < BUF_SIZE - 1; i++, j++) {
       buff[j] = buff[i];
     }
-    //buff[j++] = ']';
+    // buff[j++] = ']';
     buff[j] = 0;
     return buff;
   }
 
-  __forceinline static const char* getId() {
-    return getName();
-  }
+  __forceinline static const char* getId() { return getName(); }
 
-
-private:
+ private:
   /** Values above POS are considered negative, and below positive */
   static const ubase_type POS1 = (MOD1 - 1) / 2;
   static const ubase_type POS2 = (MOD2 - 1) / 2;
 
-//  static base_type modulus1; /**< nonmodifyable but cannot be declared const,
-//                                  storing prime in memory location,
-//                                  needed for some asm instructions */
+  //  static base_type modulus1; /**< nonmodifyable but cannot be declared
+  //  const,
+  //                                  storing prime in memory location,
+  //                                  needed for some asm instructions */
   typedef fourier_order<MOD1> fourier1;
   typedef fourier_order<MOD2> fourier2;
-  static Field_uint2x32 primRoots[min<fourier1::ORDER,fourier2::ORDER>::value];
-  static Field_uint2x32 primRootInvs[min<fourier1::ORDER,fourier2::ORDER>::value];
+  static Field_uint2x32 primRoots[min<fourier1::ORDER, fourier2::ORDER>::value];
+  static Field_uint2x32
+      primRootInvs[min<fourier1::ORDER, fourier2::ORDER>::value];
 
   static bool initialized;
   static bool init();
@@ -424,18 +418,17 @@ private:
   ubase_type val1_; /**< actual value in the field */
   ubase_type val2_; /**< actual value in the field */
 
-  std::pair<ubase_type,ubase_type> mixedRadix() const {
-    std::pair<ubase_type,ubase_type> rads;
+  std::pair<ubase_type, ubase_type> mixedRadix() const {
+    std::pair<ubase_type, ubase_type> rads;
     rads.first = val1_;
     rads.second = val2_;
     if (rads.second >= rads.first)
       rads.second -= rads.first;
     else
       rads.second += MOD2 - rads.first;
-    rads.second = ModOp<ubase_type>::mul(rads.second, MOD1%MOD2, MOD2);
+    rads.second = ModOp<ubase_type>::mul(rads.second, MOD1 % MOD2, MOD2);
     return rads;
   }
-
 };
 }  // namespace math::field
 

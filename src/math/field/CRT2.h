@@ -28,7 +28,7 @@ namespace math::field {
 
 template <typename UIntType>
 class CRT2 {
-public:
+ public:
   typedef typename TypeInfo<UIntType>::signed_type sbase_type;
   typedef typename TypeInfo<UIntType>::unsigned_type ubase_type;
 
@@ -43,7 +43,7 @@ public:
    *  @param v unsigned integer which can be larger than modulus
    *  @see setTo
    */
-//  CRT2(base_type val);
+  //  CRT2(base_type val);
 
   /**
    * @brief initalize field from signed integer.
@@ -65,8 +65,8 @@ public:
    * @brief Set to statically know constant value.
    * @see operator=(int)
    */
-  template <sbase_type VAL> __forceinline
-  void setTo() {
+  template <sbase_type VAL>
+  __forceinline void setTo() {
     if (VAL < 0) {
       for (unsigned int i = 0; i < multMod.getSize(); ++i) {
         vals_[i] = multMod[i] - ((-VAL) % multMod[i]);
@@ -99,8 +99,8 @@ public:
   /**
    * @brief Returns true if this instance equivalent to given integer.
    */
-  template <int VAL> __forceinline
-  bool is() const;
+  template <int VAL>
+  __forceinline bool is() const;
 
   /**
    * @brief Returns true if this instance equivalent to given integer.
@@ -133,14 +133,12 @@ public:
    * @see operator-()
    * @see operator-=(Field)
    */
-  __forceinline
-   void negate();
+  __forceinline void negate();
 
   /**
    * @brief Swap values of two elements
    */
-  __forceinline
-  CRT2& swap(CRT2& f);
+  __forceinline CRT2& swap(CRT2& f);
 
   /**
    * @brief set field element to its multiplicative inverse
@@ -172,8 +170,11 @@ public:
    * @brief Returns the multiplicative inverse of f
    * @see inverse()
    */
-  __forceinline
-  CRT2 getInverse() const { CRT2 A(*this); A.invert(); return A;  }
+  __forceinline CRT2 getInverse() const {
+    CRT2 A(*this);
+    A.invert();
+    return A;
+  }
 
   /**
    * @brief Raise this instance to given power.
@@ -194,10 +195,10 @@ public:
 
   int toDebugString(char* buffer) const;
 
- 	/**
-	 * @brief Replaces the current instance with right
-	 */
-	CRT2& operator=(const CRT2& right);
+  /**
+   * @brief Replaces the current instance with right
+   */
+  CRT2& operator=(const CRT2& right);
 
   /**
    * @brief Returns the additive inverse of this instance
@@ -228,43 +229,40 @@ public:
   /**
    * @brief Divides this instance by right
    */
-  CRT2& operator/=(const CRT2& right) {	return operator*=(right.getInverse()); }
+  CRT2& operator/=(const CRT2& right) { return operator*=(right.getInverse()); }
 
- /**
+  /**
    * @brief Adds this instance with given argument and returns new instance.
    * @return new instance which is sum of this and given
    * @see add
    * @see operator+=
    */
   template <typename U>
-  friend __forceinline
-  CRT2<U> operator+(const CRT2<U>& left, const CRT2<U>& right);
-
+  friend __forceinline CRT2<U> operator+(const CRT2<U>& left,
+                                         const CRT2<U>& right);
 
   /**
    * @brief Subtract value from this instance returning the difference
    * @see subtract
    */
   template <typename U>
-  friend __forceinline
-  CRT2<U> operator-(const CRT2<U>& left, const CRT2<U>& right);
-
+  friend __forceinline CRT2<U> operator-(const CRT2<U>& left,
+                                         const CRT2<U>& right);
 
   /**
    * @brief Returns (left * right) % each modulus.
    */
   template <typename U>
-  friend __forceinline
-  CRT2<U> operator*(const CRT2<U>& left, const CRT2<U>& right);
-
+  friend __forceinline CRT2<U> operator*(const CRT2<U>& left,
+                                         const CRT2<U>& right);
 
   /**
    * @brief Returns new instance which is division of this by given instance.
    * @see divide
    */
   template <typename U>
-  friend __forceinline CRT2<U> operator/(const CRT2<U>& left, const CRT2<U>& right);
-
+  friend __forceinline CRT2<U> operator/(const CRT2<U>& left,
+                                         const CRT2<U>& right);
 
   /**
    * @brief Returns true iff this instance and right are equal.
@@ -272,22 +270,21 @@ public:
    * @see operator!=
    */
   template <typename U>
-  friend __forceinline bool operator==(const CRT2<U>& left, const CRT2<U>& right);
-
+  friend __forceinline bool operator==(const CRT2<U>& left,
+                                       const CRT2<U>& right);
 
   /**
    * @brief Returns true iff this instance and right are not equal.
    * @see operator==
    */
   template <typename U>
-  friend __forceinline bool operator!=(const CRT2<U>& left, const CRT2<U>& right);
-
-
+  friend __forceinline bool operator!=(const CRT2<U>& left,
+                                       const CRT2<U>& right);
 
   /** Maximum string representation for any element of the field */
   static int getMaxStringRepLength() {
     return multMod.getSize() * sizeof(ubase_type) * 5;
-      /* 5 dec digits per byte with +/- with null terminator */
+    /* 5 dec digits per byte with +/- with null terminator */
   }
 
   static int getMaxDebugStringRepLength() {
@@ -304,71 +301,64 @@ public:
    */
   static void randomInit(unsigned int seed);
 
-  __forceinline
-  static void add(CRT2* dest, const CRT2& src1, const CRT2& src2);
+  __forceinline static void add(CRT2* dest, const CRT2& src1, const CRT2& src2);
 
-  __forceinline
-  static void subtract(CRT2* dest, const CRT2& src1, const CRT2& src2);
+  __forceinline static void subtract(CRT2* dest, const CRT2& src1,
+                                     const CRT2& src2);
 
-  __forceinline
-  static void neg(CRT2* dest, const CRT2& src);
+  __forceinline static void neg(CRT2* dest, const CRT2& src);
 
-  __forceinline
-  static void multiply(CRT2* dest, const CRT2& src1, const CRT2& src2);
+  __forceinline static void multiply(CRT2* dest, const CRT2& src1,
+                                     const CRT2& src2);
 
-  __forceinline
-  static void divide(CRT2* dest, const CRT2& src1, const CRT2& src2);
+  __forceinline static void divide(CRT2* dest, const CRT2& src1,
+                                   const CRT2& src2);
 
-  __forceinline
-  static void pow(CRT2* dest, const CRT2& src, unsigned int p);
+  __forceinline static void pow(CRT2* dest, const CRT2& src, unsigned int p);
 
   static CRT2* alloc(unsigned int size);
 
   static void dealloc(CRT2* buff);
 
-  __forceinline
-  static CRT2* allocSq(unsigned int size);
+  __forceinline static CRT2* allocSq(unsigned int size);
 
-  __forceinline
-  static CRT2* allocSq2p(unsigned int size);
+  __forceinline static CRT2* allocSq2p(unsigned int size);
 
-  __forceinline
-  static const CRT2* getPrimRoots() { return primRoots.get(); }
+  __forceinline static const CRT2* getPrimRoots() { return primRoots.get(); }
 
-  __forceinline
-  static const CRT2* getPrimRootInvs() { return primRootInvs.get(); }
+  __forceinline static const CRT2* getPrimRootInvs() {
+    return primRootInvs.get();
+  }
 
-  __forceinline
-  static const char* getName() {
+  __forceinline static const char* getName() {
     const int BUF_SIZE = 80;
     static char buff[BUF_SIZE] = "CRT2XX_X_";
     buff[3] = '0' + ((sizeof(ubase_type) * 8) / 10) % 10;
-    buff[4] = '0' + (sizeof(ubase_type) * 8)%10;
+    buff[4] = '0' + (sizeof(ubase_type) * 8) % 10;
     buff[6] = '0' + multMod.getSize();
-    int i = BUF_SIZE-2; // place it at the end
+    int i = BUF_SIZE - 2;  // place it at the end
     int j;
-    int lastPrimeIdx = multMod.getSize()-1;
-    for (j = lastPrimeIdx; j >=0; --j) {
+    int lastPrimeIdx = multMod.getSize() - 1;
+    for (j = lastPrimeIdx; j >= 0; --j) {
       if (j < lastPrimeIdx) {
         buff[i--] = '_';
       }
       ubase_type num = multMod[j];
-      while(num > 0) {
+      while (num > 0) {
         buff[i--] = '0' + (num % 10);
         num /= 10;
       }
     }
     // move over
-    for (j = 8, i++; i < BUF_SIZE-1; ++i,++j) {
+    for (j = 8, i++; i < BUF_SIZE - 1; ++i, ++j) {
       buff[j] = buff[i];
     }
-    //buff[j++] = ']';
+    // buff[j++] = ']';
     buff[j] = 0;
     return buff;
   }
 
-  __forceinline
-  static const char* getId() { return getName(); }
+  __forceinline static const char* getId() { return getName(); }
 
   /**
    * @brief Replaces _primes with the contents of the argument.
@@ -377,10 +367,11 @@ public:
   static void setPrimes(const ubase_type* primes, int n);
   static void reset();
 
-private:
-  //static unsigned int nPrimes_; /**< the number of prime moduli */
-  //static ubase_type* primes_;     /**< the prime moduli */
-  //static ubase_type* mixmuls_;    /**< mixmuls_[i] == product(primes_[j] | j <- 0..i) % primes_[i+1] */
+ private:
+  // static unsigned int nPrimes_; /**< the number of prime moduli */
+  // static ubase_type* primes_;     /**< the prime moduli */
+  // static ubase_type* mixmuls_;    /**< mixmuls_[i] == product(primes_[j] | j
+  // <- 0..i) % primes_[i+1] */
   static MultiMod<UIntType> multMod;
 
   static boost::scoped_array<CRT2> primRoots;
@@ -390,33 +381,33 @@ private:
    * @brief Returns a mixed-radix representation of this instance
    *        D. E. Knuth, _Seminumerical Algorithms_, 4.3.2, ex 7 (p. 293)
    */
-  //ubase_type* mixedRadix() const;
-  ubase_type* vals_;              /**< _vals[i] == number % _primes[i] */
+  // ubase_type* mixedRadix() const;
+  ubase_type* vals_; /**< _vals[i] == number % _primes[i] */
 };
 
 /**
  * @brief Returns (left + right) % each modulus
  */
-template <typename U> __forceinline
-CRT2<U> operator+(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline CRT2<U> operator+(const CRT2<U>& left, const CRT2<U>& right);
 
 /**
  * @brief Returns (left - right) % each modulus.
  */
-template <typename U> __forceinline
-CRT2<U> operator-(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline CRT2<U> operator-(const CRT2<U>& left, const CRT2<U>& right);
 
 /**
  * @brief Returns (left * right) % each modulus.
  */
-template <typename U> __forceinline
-CRT2<U> operator*(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline CRT2<U> operator*(const CRT2<U>& left, const CRT2<U>& right);
 
 /**
  * @brief Returns (left / right) % each modulus.
  */
-template <typename U> __forceinline
-CRT2<U> operator/(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline CRT2<U> operator/(const CRT2<U>& left, const CRT2<U>& right);
 
 /**
  * @brief Returns true iff this instance and right are equal.
@@ -424,71 +415,70 @@ CRT2<U> operator/(const CRT2<U>& left, const CRT2<U>& right);
  * @see equals
  * @see operator!=
  */
-template <typename U> __forceinline
-bool operator==(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline bool operator==(const CRT2<U>& left, const CRT2<U>& right);
 
 /**
  * @brief Returns true iff this instance and right are not equal.
  * @see operator==
  * @see equals
  */
-template <typename U> __forceinline
-bool operator!=(const CRT2<U>& left, const CRT2<U>& right) {
-  return !(operator==(left,right));
+template <typename U>
+__forceinline bool operator!=(const CRT2<U>& left, const CRT2<U>& right) {
+  return !(operator==(left, right));
 }
-
 
 /**
  * @brief Returns isNegative(left-right).
  */
-template <typename U> __forceinline
-bool operator<(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline bool operator<(const CRT2<U>& left, const CRT2<U>& right);
 
 /**
  * @brief Returns !isNegative(right-left).
  */
-template <typename U> __forceinline
-bool operator<=(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline bool operator<=(const CRT2<U>& left, const CRT2<U>& right);
 
 /**
  * @brief Returns isNegative(right-left).
  */
-template <typename U> __forceinline
-bool operator>(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline bool operator>(const CRT2<U>& left, const CRT2<U>& right);
 
 /**
  * @brief Returns !isNegative(left-right).
  */
-template <typename U> __forceinline
-bool operator>=(const CRT2<U>& left, const CRT2<U>& right);
+template <typename U>
+__forceinline bool operator>=(const CRT2<U>& left, const CRT2<U>& right);
 
 //! Returns !isNegative(left-right)
-template <typename U> __forceinline
-bool operator>=(const CRT2<U>& left, const CRT2<U>& right) {
+template <typename U>
+__forceinline bool operator>=(const CRT2<U>& left, const CRT2<U>& right) {
   return !(left - right).isNegative();
 }
 
 //! Returns isNegative(left-right)
-template <typename U> __forceinline
-bool operator<(const CRT2<U>& left, const CRT2<U>& right) {
+template <typename U>
+__forceinline bool operator<(const CRT2<U>& left, const CRT2<U>& right) {
   return (left - right).isNegative();
 }
 
 //! Returns !isNegative(right-left)
-template <typename U> __forceinline
-bool operator<=(const CRT2<U>& left, const CRT2<U>& right) {
+template <typename U>
+__forceinline bool operator<=(const CRT2<U>& left, const CRT2<U>& right) {
   return !(right - left).isNegative();
 }
 
 //! Returns isNegative(right-left)
-template <typename U> __forceinline
-bool operator>(const CRT2<U>& left, const CRT2<U>& right) {
+template <typename U>
+__forceinline bool operator>(const CRT2<U>& left, const CRT2<U>& right) {
   return (right - left).isNegative();
 }
 
 //! Returns (left / right) % each modulus
-template <typename U> __forceinline
-CRT2<U> operator/(const CRT2<U>& left, const CRT2<U>& right) {
+template <typename U>
+__forceinline CRT2<U> operator/(const CRT2<U>& left, const CRT2<U>& right) {
   CRT2<U> result = left;
   return result /= right;
 }
@@ -496,45 +486,45 @@ CRT2<U> operator/(const CRT2<U>& left, const CRT2<U>& right) {
 /**
  * @brief Reads f (in decimal form) from is
  */
-//std::istream& operator>>(std::istream& is, PrimeField& f);
+// std::istream& operator>>(std::istream& is, PrimeField& f);
 
 /**
  * @brief Writes f's decimal form to os
  */
-//std::ostream& operator<<(std::ostream& os, const PrimeField& f);
+// std::ostream& operator<<(std::ostream& os, const PrimeField& f);
 
-	/**
-	 * @brief Constructs an instance from the decimal form of a number.
-	 */
+/**
+ * @brief Constructs an instance from the decimal form of a number.
+ */
 //	CRT232(const std::string& digits);
 
-	/**
-	 * @brief Initializes the class's static members.
-	 */
-  /*
-	static void init() {
-		if (!_nPrimes) {
-		  _nPrimes = 1;
-		  _primes = new uint32_t[_nPrimes];
-		  _primes[0] = (uint32_t) 0xFFF00001; // 4293918721;
-		  _mixmuls = new uint32_t[_nPrimes - 1];
-		}
-	} */
+/**
+ * @brief Initializes the class's static members.
+ */
+/*
+      static void init() {
+              if (!_nPrimes) {
+                _nPrimes = 1;
+                _primes = new uint32_t[_nPrimes];
+                _primes[0] = (uint32_t) 0xFFF00001; // 4293918721;
+                _mixmuls = new uint32_t[_nPrimes - 1];
+              }
+      } */
 
-	/**
-	 * @brief Deallocates _primes
-	 */
-  /*
-	static void clearPrimes() {
-		delete[] _primes;
-		delete[] _mixmuls;
-	}
-  */
-	/**
-	 * Writes _primes to os
-	 *  this static member should not be part of this class
-	 */
-	//static void showPrimes(std::ostream& os);
+/**
+ * @brief Deallocates _primes
+ */
+/*
+      static void clearPrimes() {
+              delete[] _primes;
+              delete[] _mixmuls;
+      }
+*/
+/**
+ * Writes _primes to os
+ *  this static member should not be part of this class
+ */
+// static void showPrimes(std::ostream& os);
 
 }  // namespace math::field
 

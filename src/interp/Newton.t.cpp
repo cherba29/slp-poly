@@ -17,6 +17,7 @@
  */
 
 #include "interp/Newton.h"
+
 #include "operation/field/setup.h"
 
 #include <boost/test/unit_test.hpp>
@@ -36,20 +37,20 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(newton_alg, F, math::FieldTypes) {
   for (int i = 0; i <= MAX_DEG; ++i) {
     F sum;
     sum.template setTo<0>();
-    x[i].setTo(i+1);
+    x[i].setTo(i + 1);
     for (int j = 0; j <= MAX_DEG; ++j) {
-      sum += x[i].getPow(j) * F(j+1);
+      sum += x[i].getPow(j) * F(j + 1);
     }
     y[i] = sum;
   }
-  boost::scoped_array<F> coeffs(new F[MAX_DEG+1]);
+  boost::scoped_array<F> coeffs(new F[MAX_DEG + 1]);
   interp::newton(MAX_DEG, x, y, coeffs.get());
 
   // verify result
   for (int i = 0; i <= MAX_DEG; ++i) {
-    BOOST_CHECK_MESSAGE(coeffs[i] == F(i+1),
-        " f[i]==F(i+1) with i=" << i
-        << " f[i]=" << coeffs[i] << " F(i+1)" << F(i+1));
+    BOOST_CHECK_MESSAGE(coeffs[i] == F(i + 1),
+                        " f[i]==F(i+1) with i=" << i << " f[i]=" << coeffs[i]
+                                                << " F(i+1)" << F(i + 1));
   }
 }
 

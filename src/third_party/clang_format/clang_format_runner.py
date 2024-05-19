@@ -3,17 +3,22 @@ import sys
 
 BUILD_WORKSPACE_DIRECTORY = "BUILD_WORKSPACE_DIRECTORY"
 
-def execute(input_file):
+def execute():
   if not BUILD_WORKSPACE_DIRECTORY in os.environ:
     raise Exception(f"{BUILD_WORKSPACE_DIRECTORY} not defined")
 
   build_workspace_dir = os.environ[BUILD_WORKSPACE_DIRECTORY]
-  with open(input_file, "r") as f:
-    for line in f:
-      filename = line.strip()
-      full_path = os.path.join(build_workspace_dir, filename)
-      print(f"Running clang-format for: {filename}")
-      os.system(f"clang-format -style=file -i {full_path}")
+  file_paths = []
+  for root, subdirs, files in os.walk(build_workspace_dir):
+    for file in files:
+      if os.path.splitext(file)[1] in (".cpp", ".h"):
+        file_paths.append(os.path.join(root, file))
 
+  for file_path in file_paths:
+    print(f"Running clang-format for: {file_path}")
+    cmd = f"clang-format -style=file -i {file_path}"
+    if os.system(cmd) != 0:
+      raise Exception(f"Failed to run '{cmd}'")
+  
 if __name__ == "__main__":
-  execute(sys.argv[1])
+  execute()

@@ -1,4 +1,5 @@
 #include "runprofile/InterpProfile.h"
+
 #include <boost/test/unit_test.hpp>
 
 BOOST_AUTO_TEST_SUITE(interp_profile)

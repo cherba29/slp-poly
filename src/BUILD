@@ -1,4 +1,3 @@
-load("//third_party/clang_format:clang_format.bzl", "clang_format")
 load("//third_party:cppenum.bzl", "gen_cppenum")
 
 gen_cppenum(enum_file = "ReturnValue.yaml")
@@ -29,4 +28,14 @@ cc_binary(
 
 # Note! Needs needs to be the last declaration in the file
 # in order to correctly pick up earlier declared cc_* rules.
-clang_format()
+# clang_format()
+py_binary(
+  name = "clang_format",
+  srcs = ["//third_party/clang_format:clang_format_runner.py"],
+  main = "clang_format_runner.py",
+  # args = [
+  #   "$(location :clang_format_cpp_files)",
+  # ],
+  # data = [":clang_format_cpp_files"],
+  # testonly = 1,
+)

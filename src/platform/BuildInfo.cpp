@@ -2,7 +2,6 @@
 
 namespace platform {
 
-
 const char* kBuildEmbedLabel = BUILD_EMBED_LABEL;
 const char* kBuildHost = BUILD_HOST;
 const char* kBuildUser = BUILD_USER;

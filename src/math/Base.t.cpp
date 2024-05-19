@@ -1,4 +1,5 @@
 #include "math/Base.h"
+
 #include "operation/field/setup.h"
 
 #include <boost/test/unit_test.hpp>
@@ -20,7 +21,7 @@ BOOST_AUTO_TEST_CASE(intlog) {
     p2w = math::intlog((1 << i) + 1);
     BOOST_CHECK_EQUAL(p2w, i + 1);
   }
-  for (unsigned int i = 2; i < sizeof(int)*8; i++) {
+  for (unsigned int i = 2; i < sizeof(int) * 8; i++) {
     p2w = math::intlog((1 << i) - 1);
     BOOST_CHECK_EQUAL(p2w, i);
   }
