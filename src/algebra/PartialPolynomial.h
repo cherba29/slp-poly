@@ -133,7 +133,7 @@ class PartialPolynomial {
     PtrOrder(const OrderByFunctor& ord) : order_(ord) {}
 
     bool operator()(const boost::shared_ptr<PartialPolynomial>& a,
-                    const boost::shared_ptr<PartialPolynomial>& b) {
+                    const boost::shared_ptr<PartialPolynomial>& b) const {
       return this->order_(*a, *b);
     }
   };
