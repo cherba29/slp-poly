@@ -186,7 +186,7 @@
     "@@rules_boost+//:boost/repositories.bzl%non_module_dependencies": {
       "general": {
         "bzlTransitiveDigest": "+tVffGnCi0jiF2CRU2VwFcQS8VWdc+Y6cbdtuwy25mM=",
-        "usagesDigest": "sai9J67vK0i1JwjpSv0xpOdigX+s+z6xh5wWtv0xs4E=",
+        "usagesDigest": "canq1L79wnY+XAIZyheMV15WNld78S/hm3so039iS80=",
         "recordedInputs": [
           "REPO_MAPPING:rules_boost+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_boost+,com_github_nelhage_rules_boost rules_boost+",
