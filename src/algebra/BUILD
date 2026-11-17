@@ -37,6 +37,7 @@ cc_test(
     defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
     deps = [
         ":partial_polynomial",
+        "//operation/field:setup",
         "@boost//:test.so",
     ],
 )

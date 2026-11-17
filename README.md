@@ -1,7 +1,5 @@
 # Straight Line Program (SLP) Polynomial interpolator.
 
-UNFUNCTIONAL: under development.
-
 ----
 
 A _straight-line program_ is a sequence of arithmetic assignments to new
@@ -85,6 +83,44 @@ CMake based build produces single executable `slp-poly`.
    --output-file $PWD/try_out/csci6335-example.slp.out \
    --asmfile $PWD/try_out/csci6335-example.slp.asm
  ```
+
+## Testing & Code Coverage
+
+### Running Tests
+
+Run all unit and integration tests:
+
+```bash
+cd src
+bazel test //...
+```
+
+Run only C++ unit tests:
+
+```bash
+cd src
+bazel test $(bazel query 'kind("cc_test", //...)')
+```
+
+### Measuring Code Coverage
+
+To measure unit test coverage using Bazel and generate a combined LCOV report:
+
+```bash
+cd src
+
+# Run coverage across all unit test targets and generate LCOV report
+bazel coverage --combined_report=lcov --instrumentation_filter="^//" $(bazel query 'kind("cc_test", //...)')
+
+# View coverage summary in the terminal
+lcov --summary $(bazel info output_path)/_coverage/_coverage_report.dat
+
+# View per-file breakdown
+lcov --list $(bazel info output_path)/_coverage/_coverage_report.dat
+
+# (Optional) Generate an HTML report viewable in a browser
+genhtml -o coverage_html $(bazel info output_path)/_coverage/_coverage_report.dat
+```
 
 ## Developing
 

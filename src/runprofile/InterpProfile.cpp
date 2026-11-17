@@ -37,6 +37,10 @@ void InterpProfile::setFieldOption(const std::string& val) {
           primes_.push_back(numVal);
         }
       }
+      if (primes_.empty()) {
+        fieldOption_ = FieldOptionEnum::UNKNOWN;
+        break;
+      }
       if (!is64) {
         fieldOption_ = (primes_.size() > 1) ? (
 #ifdef FIELD_CRT32

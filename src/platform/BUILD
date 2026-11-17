@@ -21,3 +21,13 @@ cc_library(
     ],
     linkstamp = "BuildInfo.cpp",
 )
+
+cc_test(
+    name = "platform_test",
+    srcs = ["Platform.t.cpp"],
+    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    deps = [
+        ":platform",
+        "@boost//:test.so",
+    ],
+)

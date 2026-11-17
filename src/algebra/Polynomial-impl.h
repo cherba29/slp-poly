@@ -63,7 +63,8 @@ int Polynomial<F>::getMaxDegree(int varIdx) const {
   if (nTerms_ < 1) return -1;
   const int* term = terms_ + varIdx;
   int max = *term;  // Degree in first term
-  for (unsigned int i = 1; i < nTerms_; ++i, term += nVars_) {
+  for (unsigned int i = 1; i < nTerms_; ++i) {
+    term += nVars_;
     max = std::max(max, *term);
   }
   return max;

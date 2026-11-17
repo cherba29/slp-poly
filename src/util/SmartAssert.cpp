@@ -25,20 +25,20 @@ std::string Context::getMessage() const {
   std::vector<NamedValue>::const_iterator it = namedValues_.begin();
   if (it != namedValues_.end()) {
     oss << "Values: " << it->first << " = " << it->second << std::endl;
-  }
-  for (++it; it != namedValues_.end(); ++it) {
-    oss << std::setw(9) << it->first << " = " << it->second << std::endl;
+    for (++it; it != namedValues_.end(); ++it) {
+      oss << std::setw(9) << it->first << " = " << it->second << std::endl;
+    }
   }
   return oss.str();
 }
 
 SmartAssert::HandlerCallback SmartAssert::callbacks_[LevelEnum::NUM_ENUMS] = {
-    SmartAssert::defaultWarnHandler, SmartAssert::defaultDebugHandler,
+    SmartAssert::defaultDebugHandler, SmartAssert::defaultWarnHandler,
     SmartAssert::defaultErrorHandler, SmartAssert::defaultFatalHandler};
 
 SmartAssert::~SmartAssert() {
   const LevelEnum level = context_.getLevel();
-  if ((level.getId() >= LevelEnum::WARN) &&
+  if ((level.getId() >= LevelEnum::DEBUG) &&
       (level.getId() < LevelEnum::FATAL)) {
     if (callbacks_[level.getIndex()]) {
       callbacks_[level.getIndex()](context_);
@@ -116,8 +116,8 @@ void SmartAssert::defaultFatalHandler(const Context& context) {
 }
 
 void SmartAssert::setHandler(LevelEnum level, HandlerCallback callback) {
-  ASSERT0((level.getId() >= LevelEnum::WARN) &&
-          (level.getIndex() > LevelEnum::NUM_ENUMS))
+  ASSERT0((level.getId() >= LevelEnum::DEBUG) &&
+          (level.getIndex() < LevelEnum::NUM_ENUMS))
       .error("Bad assertion level.")
       .addValue("level", level);
 

@@ -23,6 +23,7 @@
 
 #include <boost/test/unit_test.hpp>
 #include <boost/timer/timer.hpp>
+#include <cmath>
 
 BOOST_AUTO_TEST_SUITE(complexity)
 
@@ -31,11 +32,14 @@ using namespace complexity;
 
 BOOST_AUTO_TEST_CASE(test_perf_not_found) {
   int n = 1000;
-  Perf t(AlgEnum::VAL_OF_VAND_QUAD_SETUP, n, 50);
+  Perf t("nonexistent_alg", n, 50);
 
   BOOST_CHECK(!t);
-
-  // BOOST_CHECK( t.predicted() > 0 );
+  BOOST_CHECK(std::isnan(t.predicted()));
+  BOOST_CHECK(std::isnan(Perf::predicted("nonexistent_alg", n, 50)));
+  BOOST_CHECK(!Perf::getTracker("nonexistent_alg"));
+  BOOST_CHECK(Perf::getEquation("nonexistent_alg") == NULL);
+  BOOST_CHECK(t.current() >= 0.0);
 }
 
 class QuadSetup {
@@ -94,6 +98,28 @@ BOOST_AUTO_TEST_CASE(test_perf) {
   }
   LDBG_ << "Final Equation: " << tracker->getEquation() << " residual "
         << tracker->getResidual();
+}
+
+BOOST_AUTO_TEST_CASE(test_perf_registration_and_exercise) {
+  boost::shared_ptr<TrackWithEqn> tracker(new Tracker<LinearEquation>());
+  const std::string algName = "custom_test_alg";
+
+  int res1 = Perf::registerAlg(algName, tracker);
+  BOOST_CHECK_EQUAL(res1, 0);
+
+  // Duplicate registration should return -1
+  int res2 = Perf::registerAlg(algName, tracker);
+  BOOST_CHECK_EQUAL(res2, -1);
+
+  BOOST_CHECK_EQUAL(Perf::getTracker(algName), tracker);
+  BOOST_CHECK(Perf::getEquation(algName) != NULL);
+
+  QuadSetup eval;
+  // Exercise registered algorithm
+  Perf::exercise(algName, eval, 0.05);
+
+  // Exercise unregistered algorithm (no-op)
+  Perf::exercise("unregistered_alg", eval, 0.05);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

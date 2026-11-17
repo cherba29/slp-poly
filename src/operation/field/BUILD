@@ -23,6 +23,7 @@ cc_library(
         "setup.h",
     ],
     visibility = [
+        "//algebra:__pkg__",
         "//interp:__pkg__",
         "//math:__pkg__",
     ],

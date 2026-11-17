@@ -38,7 +38,7 @@ class Context {
   LevelEnum getLevel() const { return level_; }
 
   void setFileName(const std::string& fileName) { fileName_ = fileName; }
-  const std::string& getFileName() const;
+  const std::string& getFileName() const { return fileName_; }
 
   void setFunctionName(const std::string& functionName) {
     functionName_ = functionName;

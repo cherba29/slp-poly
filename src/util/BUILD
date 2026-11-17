@@ -94,6 +94,16 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "smart_assert_test",
+    srcs = ["SmartAssert.t.cpp"],
+    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    deps = [
+        ":smart_assert",
+        "@boost//:test.so",
+    ],
+)
+
 cc_library(
     name = "timer",
     srcs = [
@@ -105,5 +115,15 @@ cc_library(
     visibility = [
         "//:__pkg__",
         "//interp:__pkg__",
+    ],
+)
+
+cc_test(
+    name = "timer_test",
+    srcs = ["Timer.t.cpp"],
+    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    deps = [
+        ":timer",
+        "@boost//:test.so",
     ],
 )
