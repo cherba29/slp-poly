@@ -8,7 +8,6 @@
 #include "util/SmartAssert.h"
 
 #include <boost/algorithm/string.hpp>
-#include <boost/bind.hpp>
 #include <boost/program_options.hpp>
 #include <boost/static_assert.hpp>
 #include <boost/type_traits/has_right_shift.hpp>

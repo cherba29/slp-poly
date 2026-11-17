@@ -24,7 +24,7 @@
 
 #include <boost/function.hpp>
 #include <boost/shared_ptr.hpp>
-#include <boost/timer.hpp>
+#include <boost/timer/timer.hpp>
 
 #define LOG_MODULE ::logging::LogModuleEnum::COMPLEXITY
 
@@ -97,7 +97,7 @@ class Perf {
   boost::shared_ptr<TrackWithEqn> tracker_;
   double size_;
   int nTimes_;
-  boost::timer tm_;
+  boost::timer::cpu_timer tm_;
 
   void this_type_does_not_support_comparisons() const {}
 };  // class Perf

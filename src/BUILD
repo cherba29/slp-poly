@@ -14,6 +14,7 @@ cc_binary(
     ],
     deps = [
         ":ReturnValue",
+        "@boost//:timer",
         "//context/maple:parser",
         "//platform",
         "//run:field_benchmarks",

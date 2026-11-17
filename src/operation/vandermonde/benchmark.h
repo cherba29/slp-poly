@@ -7,7 +7,7 @@
 #include "math/vandermonde/QuadSolver.h"
 
 #include <boost/scoped_array.hpp>
-#include <boost/timer.hpp>
+#include <boost/timer/timer.hpp>
 
 #ifdef max
 #undef max
@@ -36,11 +36,11 @@ class QuadSetup {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    boost::timer tm;
-    tm.restart();
+    boost::timer::cpu_timer tm;
+    tm.start();
     math::vandermonde::QuadSolver<F> testVand(sz, testEntries.get());
     // testVand.solveTranspose(testEntries.get(), result.get());
-    return tm.elapsed();
+    return tm.elapsed().wall / 1.0e9;
   }
 };
 
@@ -64,12 +64,12 @@ class QuadSolve {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    boost::timer tm;
+    boost::timer::cpu_timer tm;
     math::vandermonde::QuadSolver<F> testVand(sz, testEntries.get());
-    tm.restart();
+    tm.start();
     testVand.solveTranspose(testEntries.get(), result.get());
 
-    return tm.elapsed();
+    return tm.elapsed().wall / 1.0e9;
   }
 };
 
@@ -93,11 +93,11 @@ class FFTSetup {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    boost::timer tm;
-    tm.restart();
+    boost::timer::cpu_timer tm;
+    tm.start();
     math::vandermonde::FFTSolver<F> testVand(sz, testEntries.get());
     // testVand.solveTranspose(testEntries.get(), result.get());
-    return tm.elapsed();
+    return tm.elapsed().wall / 1.0e9;
   }
 };
 
@@ -121,12 +121,12 @@ class FFTSolve {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    boost::timer tm;
+    boost::timer::cpu_timer tm;
     math::vandermonde::FFTSolver<F> testVand(sz, testEntries.get());
-    tm.restart();
+    tm.start();
     testVand.solveTranspose(testEntries.get(), result.get());
 
-    return tm.elapsed();
+    return tm.elapsed().wall / 1.0e9;
   }
 };
 

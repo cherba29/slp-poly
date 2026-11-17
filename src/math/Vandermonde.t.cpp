@@ -6,7 +6,6 @@
 #include "math/vandermonde/FFTSolver.h"
 #include "math/vandermonde/QuadSolver.h"
 #include "operation/field/setup.h"
-//#include <boost/timer.hpp>
 // #define BOOST_TEST_MAIN
 #include <boost/test/unit_test.hpp>
 

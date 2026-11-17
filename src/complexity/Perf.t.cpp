@@ -22,7 +22,7 @@
 #include "complexity/Estimator.h"
 
 #include <boost/test/unit_test.hpp>
-#include <boost/timer.hpp>
+#include <boost/timer/timer.hpp>
 
 BOOST_AUTO_TEST_SUITE(complexity)
 
@@ -41,8 +41,8 @@ BOOST_AUTO_TEST_CASE(test_perf_not_found) {
 class QuadSetup {
  public:
   double operator()(double size) {
-    boost::timer tm;
-    tm.restart();
+    boost::timer::cpu_timer tm;
+    tm.start();
 
     for (int n = 0; n < size; ++n) {
       double x = 1.001;
@@ -50,7 +50,7 @@ class QuadSetup {
         x *= x;
       }
     }
-    return tm.elapsed();
+    return tm.elapsed().wall / 1.0e9;
   }
 };
 

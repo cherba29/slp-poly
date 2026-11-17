@@ -37,7 +37,7 @@ cc_test(
     srcs = [
         "Field.t.cpp",
     ],
-    defines = ["BOOST_TIMER_ENABLE_DEPRECATED", "BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
     deps = [
         "@boost//:test.so",
         "@boost//:timer",

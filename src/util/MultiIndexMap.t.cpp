@@ -18,7 +18,7 @@
  */
 #include "MultiIndexMap.h"
 
-#include <boost/test/output_test_stream.hpp>
+#include <boost/test/tools/output_test_stream.hpp>
 #include <boost/test/unit_test.hpp>
 
 using namespace util;

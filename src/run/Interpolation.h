@@ -214,7 +214,6 @@ class Interpolation {
       const int NUM_CHECK_FOR_ZERO = 100;
       boost::shared_ptr<F> pointSet(F::alloc(nVars), F::dealloc);
       int check;
-      boost::timer tm;
       for (check = 0; check < NUM_CHECK_FOR_ZERO; ++check) {
         for (int i = 0; i < nVars; ++i) {
           pointSet.get()[i].setTo(math::primes[check * nVars + i]);
@@ -222,7 +221,6 @@ class Interpolation {
         F result = bbeval(pointSet.get());
         if (!result.template is<0>()) break;
       }
-      // double t =  tm.elapsed();
       if (check >= NUM_CHECK_FOR_ZERO) {
         std::ostringstream oss;
         oss << "The input evaluates to zero (" << NUM_CHECK_FOR_ZERO

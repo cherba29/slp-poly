@@ -47,6 +47,7 @@ cc_library(
         "//eval:univ_evaluator",
         "//eval/util:instruction_max_degree",
         "@boost//:smart_ptr",
+        "@boost//:timer",
         "//math/util:prime",
         "//util:timer",
     ],

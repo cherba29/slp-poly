@@ -1,7 +1,7 @@
 #include "operation/field/setup.h"
 
 #include <boost/test/unit_test.hpp>
-#include <boost/timer.hpp>
+#include <boost/timer/timer.hpp>
 #include <iomanip>
 #include <sstream>
 
@@ -652,7 +652,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_det, F, math::FieldTypes) {
   BOOST_CHECK(dest.template is<1>());
   BOOST_TEST_MESSAGE("Det = " << dest);
 
-  boost::timer t;
+  boost::timer::cpu_timer t;
   const int sz = 11;
   boost::shared_ptr<F> mtxptr(F::allocSq(sz), F::dealloc);
   F* mtx3 = mtxptr.get();
@@ -662,12 +662,12 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_det, F, math::FieldTypes) {
     }
   }
   BOOST_TEST_MESSAGE("Constructed " << sz << "x" << sz << " on heap in "
-                                    << t.elapsed() << "s");
-  t.restart();
+                                    << (t.elapsed().wall / 1.0e9) << "s");
+  t.start();
   for (int i = 0; i < sz; i++) {
     mtx3[(sz - 1) * (i + 1)].template setTo<1>();
   }
-  BOOST_TEST_MESSAGE("Filled diagonal in " << t.elapsed() << "s");
+  BOOST_TEST_MESSAGE("Filled diagonal in " << (t.elapsed().wall / 1.0e9) << "s");
   for (int i = 0; i < sz; i++) {
     for (int j = 0; j < sz; j++) {
       if ((sz - i - 1) == j)
@@ -677,9 +677,10 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_det, F, math::FieldTypes) {
     }
   }
 
-  t.restart();
+  t.start();
   math::field::util::det<F>(&dest, mtx3, sz);
-  BOOST_TEST_MESSAGE("Computed Determinant " << dest << " in " << t.elapsed()
+  BOOST_TEST_MESSAGE("Computed Determinant " << dest << " in "
+                                             << (t.elapsed().wall / 1.0e9)
                                              << "s");
   BOOST_CHECK((sz >> 1) & 1 ? dest.template is<-1>() : dest.template is<1>());
 }

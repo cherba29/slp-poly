@@ -94,9 +94,9 @@ class TrackWithEqn {
  * Example
  * @code
  *   Tracker<BigOQuadEquation> t;
- *   boost::timer tm;
+ *   boost::timer::cpu_timer tm;
  *   // Call algorithm with complexity n^2 on input of size n
- *   t.addMeasurement(n, tm.elapsed());
+ *   t.addMeasurement(n, tm.elapsed().wall / 1.0e9);
  *   // ...
  *   // Check to see how much time it will take to solve problem of size m
  *   // with same algorithm

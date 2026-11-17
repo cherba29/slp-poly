@@ -29,6 +29,7 @@
 #include "util/MultiIndexMap.h"
 #include "util/Timer.h"
 
+#include <boost/timer/timer.hpp>
 #include <fstream>
 #include <iostream>
 
@@ -109,12 +110,12 @@ int runInterpolation(const runprofile::RunProfile& profile,
   // parseDriver.setDebugScanner(true);
   // parseDriver.setDebugParser(true);
 
-  boost::timer tm;
+  boost::timer::cpu_timer tm;
   if (!parseDriver.parse_file(profile.getInputFileName(), ctxtPtr)) {
     LERR_ << "Could not parse input file: " << profile.getInputFileName();
     return ReturnValue::PARSE_ERROR;
   }
-  m["input"]["parsetime"] = tm.elapsed();
+  m["input"]["parsetime"] = tm.elapsed().wall / 1.0e9;
 
   LAPP1_ << "Done parsing. Got " << ctxtPtr->getNumberOfStatements()
          << " statements to execute.";

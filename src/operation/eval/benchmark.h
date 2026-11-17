@@ -6,7 +6,7 @@
 #include "eval/Evaluator.h"
 
 #include <boost/shared_ptr.hpp>
-#include <boost/timer.hpp>
+#include <boost/timer/timer.hpp>
 
 namespace operation {
 namespace eval {
@@ -26,13 +26,13 @@ class Evaluator {
     for (int i = 0; i < nVars; ++i) {
       pointSet.get()[i].random();
     }
-    boost::timer tm;
+    boost::timer::cpu_timer tm;
     int i = 0;
     for (uint64_t n = 0; n < size; ++n, ++i) {
       pointSet.get()[(i % nVars)] *= pointSet.get()[((i + 1) % nVars)];
       bbeval_(pointSet.get());
     }
-    return tm.elapsed();
+    return tm.elapsed().wall / 1.0e9;
   }
 };
 

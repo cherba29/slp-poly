@@ -12,7 +12,6 @@ cc_library(
     ],
     deps = [
         "@boost//:algorithm",
-        "@boost//:bind",
         "@boost//:program_options",
         "@boost//:static_assert",
         "@boost//:type_traits",

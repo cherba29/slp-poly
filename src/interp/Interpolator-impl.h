@@ -13,6 +13,7 @@
 #include "util/SmartAssert.h"
 #include "util/Timer.h"
 
+#include <boost/timer/timer.hpp>
 #include <iomanip>
 
 #define LOG_MODULE ::logging::LogModuleEnum::INTERPOLATOR
@@ -143,11 +144,11 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
     polPool.insert(ppol);
   }
 
-  boost::timer tm;
+  boost::timer::cpu_timer tm;
   int maxTotalDegree = 0;
   maxNTerms = 1.0;
   for (int i = 0; i < nVars; ++i) {
-    tm.restart();
+    tm.start();
     LAPP1_ << "Interpolating variable " << (i + 1) << ". "
            << evaluator.getAnnotation().getDataName(i);
     // Create univariate evaluator out og multivariate by fixing all but one var
@@ -171,7 +172,7 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
            << ", Min Deg = " << univPartialPol->getPolynomial()->getMinDegree(0)
            << ", nTerms  = "
            << univPartialPol->getPolynomial()->getNumberOfTerms()
-           << " time taken: " << tm.elapsed();
+           << " time taken: " << (tm.elapsed().wall / 1.0e9);
 
     LAPP2_ << "Verifying stage " << verifyStage_ << " time(s)...";
     if (!detail::validatePolynomial<F, E>(verifyStage_, univPartialPol,
@@ -284,7 +285,7 @@ Interpolator<F>::sparseInterpolateStage(
     }
     polBIdxStr << ppolB.getVarIdx(i);
   }
-  boost::timer tm;
+  boost::timer::cpu_timer tm;
 
   std::string firstAlgName = vf_->getAlgName(nTermsA, nTermsB - 1);
   double firstAlgTime =
@@ -556,8 +557,8 @@ Interpolator<F>::sparseInterpolateStage(
 
   LAPP1_ << "  Merged polynomial ... "
          << " Tot Deg = " << pol->getTotDegree()
-         << " nTerms  = " << pol->getNumberOfTerms() << " in " << tm.elapsed()
-         << " secs";
+         << " nTerms  = " << pol->getNumberOfTerms() << " in "
+         << (tm.elapsed().wall / 1.0e9) << " secs";
 
   return boost::shared_ptr<algebra::PartialPolynomial<F> >(
       new algebra::PartialPolynomial<F>(nVars, fixedVals, varIdx, pol));

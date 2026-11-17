@@ -59,7 +59,6 @@ cc_library(
         "//interp:__pkg__",
         "//run:__pkg__",
     ],
-    defines = ["BOOST_TIMER_ENABLE_DEPRECATED"],
     deps = [
         ":estimator",
         ":tracker",
@@ -73,7 +72,7 @@ cc_test(
     srcs = [
         "Perf.t.cpp",
     ],
-    defines = ["BOOST_TIMER_ENABLE_DEPRECATED", "BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
     deps = [
         ":perf",
         "//complexity:AlgEnum",
