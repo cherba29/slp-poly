@@ -63,8 +63,10 @@ bool exclusiveOptions(const po::variables_map& vm, const char* options[],
 /**
  * Check if given option and one of the other specified options are set.
  */
-bool conflicting_options(const po::variables_map& vm, const char opt1[],
-                         const char* options[], unsigned int nOptions) {
+[[maybe_unused]] inline bool conflicting_options(const po::variables_map& vm,
+                                                 const char opt1[],
+                                                 const char* options[],
+                                                 unsigned int nOptions) {
   if (vm.count(opt1) && !vm[opt1].defaulted()) {
     for (unsigned int i = 0; i < nOptions; i++) {
       if (vm.count(options[i]) && !vm[options[i]].defaulted()) return true;

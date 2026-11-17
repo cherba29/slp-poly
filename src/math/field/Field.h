@@ -12,6 +12,33 @@
 namespace math::field {
 
 template <typename T>
+class Field;
+
+template <typename IntType>
+Field<IntType> operator+(const Field<IntType>& left,
+                         const Field<IntType>& right);
+
+template <typename IntType>
+Field<IntType> operator-(const Field<IntType>& left,
+                         const Field<IntType>& right);
+
+template <typename IntType>
+Field<IntType> operator*(const Field<IntType>& left,
+                         const Field<IntType>& right);
+
+template <typename IntType>
+Field<IntType> operator/(const Field<IntType>& left,
+                         const Field<IntType>& right);
+
+template <typename IntType>
+bool operator==(const Field<IntType>& left,
+                const Field<IntType>& right);
+
+template <typename IntType>
+bool operator!=(const Field<IntType>& left,
+                const Field<IntType>& right);
+
+template <typename T>
 class Field {
  public:
   typedef typename TypeInfo<T>::signed_type sbase_type;
