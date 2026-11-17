@@ -1,6 +1,40 @@
+module(
+    name = "slp-poly",
+    version = "0.1.0",
+)
+
 ###############################################################################
-# Bazel now uses Bzlmod by default to manage external dependencies.
-# Please consider migrating your external dependencies from WORKSPACE to MODULE.bazel.
-#
-# For more details, please check https://github.com/bazelbuild/bazel/issues/18958
+# Boost via rules_boost
 ###############################################################################
+bazel_dep(name = "rules_boost", repo_name = "com_github_nelhage_rules_boost")
+git_override(
+    module_name = "rules_boost",
+    remote = "https://github.com/nelhage/rules_boost.git",
+    commit = "d4d306ef48b7dbddf0389e48b90f6eb74ec18a71",
+)
+
+non_module_boost_repositories = use_extension(
+    "@com_github_nelhage_rules_boost//:boost/repositories.bzl",
+    "non_module_dependencies",
+)
+use_repo(
+    non_module_boost_repositories,
+    "boost",
+)
+
+###############################################################################
+# cppenum code generator
+###############################################################################
+git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl", "git_repository")
+
+git_repository(
+    name = "com_github_cherba29_cppenum",
+    remote = "https://github.com/cherba29/cppenum.git",
+    commit = "6a397954de355d40cb18842b247d802c84aeb467",
+    build_file = "//third_party:cppenum.BUILD",
+)
+
+###############################################################################
+# Python toolchain (autodetect host python with PyYAML)
+###############################################################################
+register_toolchains("@bazel_tools//tools/python:autodetecting_toolchain")

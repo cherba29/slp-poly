@@ -1,7 +1,3 @@
-# Bazel 8 compatibility
-common --enable_workspace
-common --noincompatible_disallow_empty_glob
-build --extra_toolchains=@bazel_tools//tools/python:autodetecting_toolchain
 
 # Define set of fields to compile code for.
 build --copt=-DFIELD_A32

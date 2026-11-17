@@ -24,9 +24,9 @@ _gen_cppenum = rule(
         ),
         "_gen_tool": attr.label(
             executable=True,
-            cfg="host",
+            cfg="exec",
             allow_files=True,
-            default=Label("//external:gen_cppenum")
+            default=Label("@com_github_cherba29_cppenum//:gen_cppenum")
         )
     },
     output_to_genfiles=True,
