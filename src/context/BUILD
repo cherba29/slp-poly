@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//third_party:cppenum.bzl", "gen_cppenum")
 
 cc_library(
@@ -133,8 +134,8 @@ cc_library(
     ],
     deps = [
         ":value",
-        "@boost//:smart_ptr",
         "//util:smart_assert",
+        "@boost//:smart_ptr",
     ],
 )
 
@@ -145,8 +146,8 @@ cc_library(
     ],
     deps = [
         ":value",
-        "@boost//:smart_ptr",
         "//util:smart_assert",
+        "@boost//:smart_ptr",
     ],
 )
 
@@ -180,8 +181,8 @@ cc_library(
     ],
     deps = [
         ":value",
-        "@boost//:smart_ptr",
         "//util:smart_assert",
+        "@boost//:smart_ptr",
     ],
 )
 
@@ -220,8 +221,8 @@ cc_library(
     ],
     deps = [
         ":value",
-        "@boost//:smart_ptr",
         "//util:smart_assert",
+        "@boost//:smart_ptr",
     ],
 )
 

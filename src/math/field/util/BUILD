@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
 cc_library(
     name = "util",
     hdrs = [
@@ -9,7 +11,7 @@ cc_library(
         "//operation/field:__pkg__",
     ],
     deps = [
-        "@boost//:smart_ptr",
         "//math:base",
+        "@boost//:smart_ptr",
     ],
 )

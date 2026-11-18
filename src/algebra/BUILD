@@ -1,3 +1,6 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
 cc_library(
     name = "polynomial",
     srcs = [
@@ -25,16 +28,19 @@ cc_library(
     ],
     deps = [
         ":polynomial",
+        "//util:smart_assert",
         "@boost//:function",
         "@boost//:smart_ptr",
-        "//util:smart_assert",
     ],
 )
 
 cc_test(
     name = "partial_polynomial_test",
     srcs = ["PartialPolynomial.t.cpp"],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":partial_polynomial",
         "//operation/field:setup",

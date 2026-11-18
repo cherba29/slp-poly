@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//third_party:cppenum.bzl", "gen_cppenum")
 
 gen_cppenum(
@@ -40,10 +42,10 @@ cc_library(
     ],
     deps = [
         ":tracker",
-        "@boost//:function",
-        "@boost//:smart_ptr",
         "//math:base",
         "//util:log",
+        "@boost//:function",
+        "@boost//:smart_ptr",
     ],
 )
 
@@ -62,8 +64,8 @@ cc_library(
     deps = [
         ":estimator",
         ":tracker",
-        "@boost//:timer",
         "//util:log",
+        "@boost//:timer",
     ],
 )
 
@@ -72,7 +74,10 @@ cc_test(
     srcs = [
         "Perf.t.cpp",
     ],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":perf",
         "//complexity:AlgEnum",
@@ -112,8 +117,8 @@ cc_library(
     ],
     deps = [
         ":equation",
-        "@boost//:smart_ptr",
         "//math/numeric:svd",
         "//util:log",
+        "@boost//:smart_ptr",
     ],
 )

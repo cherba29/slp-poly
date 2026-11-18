@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
 cc_library(
     name = "algorithm",
     srcs = [
@@ -11,9 +13,9 @@ cc_library(
         "//math/vandermonde:__pkg__",
     ],
     deps = [
-        "@boost//:smart_ptr",
         "//math:base",
         "//util:log",
         "//util:smart_assert",
+        "@boost//:smart_ptr",
     ],
 )

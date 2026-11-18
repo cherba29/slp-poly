@@ -1,3 +1,6 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
 cc_library(
     name = "base",
     hdrs = [
@@ -24,11 +27,14 @@ cc_test(
     srcs = [
         "Base.t.cpp",
     ],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":base",
-        "@boost//:test.so",
         "//operation/field:setup",
+        "@boost//:test.so",
     ],
 )
 
@@ -37,11 +43,14 @@ cc_test(
     srcs = [
         "Field.t.cpp",
     ],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
+        "//operation/field:setup",
         "@boost//:test.so",
         "@boost//:timer",
-        "//operation/field:setup",
     ],
 )
 
@@ -50,11 +59,14 @@ cc_test(
     srcs = [
         "modular-x86.t.cpp",
     ],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
-        "@boost//:test.so",
         "//math/util:modular-x86",
         "//math/util:prime",
+        "@boost//:test.so",
     ],
 )
 
@@ -63,10 +75,13 @@ cc_test(
     srcs = [
         "Prime.t.cpp",
     ],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
-        "@boost//:test.so",
         "//math/util:prime",
+        "@boost//:test.so",
     ],
 )
 
@@ -75,11 +90,14 @@ cc_test(
     srcs = [
         "Vandermonde.t.cpp",
     ],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
-        "@boost//:test.so",
         "//math/vandermonde:fft_solver",
         "//math/vandermonde:quad_solver",
         "//operation/field:setup",
+        "@boost//:test.so",
     ],
 )

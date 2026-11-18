@@ -1,6 +1,6 @@
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@com_github_nelhage_rules_boost//:boost/boost.bzl", "boost_library", "boost_so_library", "default_copts", "default_defines", "hdr_list")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
@@ -194,7 +194,10 @@ BOOST_FIBER_NUMA_SRCS = select({
 
 boost_library(
     name = "fiber",
-    srcs = BOOST_FIBER_NUMA_SRCS + glob(["libs/fiber/src/algo/**/*.cpp"], allow_empty = True) + [
+    srcs = BOOST_FIBER_NUMA_SRCS + glob(
+        ["libs/fiber/src/algo/**/*.cpp"],
+        allow_empty = True,
+    ) + [
         "libs/fiber/examples/asio/detail/yield.hpp",
     ],
     hdrs = [
@@ -317,10 +320,13 @@ BOOST_ATOMIC_DEPS = [
 
 cc_library(
     name = "atomic_sse",
-    srcs = BOOST_ATOMIC_SSE_SRCS + glob([
-        "libs/atomic/src/*.hpp",
-        "libs/atomic/include/boost/atomic/detail/*.hpp",
-    ], allow_empty = True),
+    srcs = BOOST_ATOMIC_SSE_SRCS + glob(
+        [
+            "libs/atomic/src/*.hpp",
+            "libs/atomic/include/boost/atomic/detail/*.hpp",
+        ],
+        allow_empty = True,
+    ),
     copts = default_copts + [
         "-msse2",
         "-msse4.1",
@@ -1013,16 +1019,16 @@ boost_library(
     name = "python",
     exclude_src = ["**/fabscript"],
     deps = [
-        "@python",
-        ":config",
-        ":function",
         ":align",
-        ":shared_ptr",
-        ":smart_ptr",
-        ":numeric_conversion",
+        ":config",
+        ":conversion",
+        ":function",
         ":implicit_cast",
         ":iterator",
-        ":conversion",
+        ":numeric_conversion",
+        ":shared_ptr",
+        ":smart_ptr",
+        "@python",
     ],
 )
 
@@ -1056,7 +1062,7 @@ boost_library(
         ":rational",
         ":static_assert",
         ":type_traits",
-        ":utility"
+        ":utility",
     ],
 )
 
@@ -1165,8 +1171,8 @@ boost_library(
         ":utility",
         "@bzip2//:bz2",
         "@xz//:lzma",
-        "@zstd",
         "@zlib",
+        "@zstd",
     ],
 )
 
@@ -1206,10 +1212,10 @@ BOOST_LOCALE_COMMON_SOURCES = glob(
         "libs/locale/src/util/*.cpp",
         "libs/locale/src/util/*.hpp",
     ],
+    allow_empty = True,
     exclude = [
         "libs/locale/src/util/iconv.hpp",
     ],
-    allow_empty = True,
 )
 
 BOOST_LOCALE_STD_SOURCES = BOOST_LOCALE_COMMON_SOURCES + [
@@ -1218,15 +1224,21 @@ BOOST_LOCALE_STD_SOURCES = BOOST_LOCALE_COMMON_SOURCES + [
 
 BOOST_LOCALE_POSIX_SOURCES = BOOST_LOCALE_COMMON_SOURCES + [
     "libs/locale/src/util/iconv.hpp",
-] + glob([
-    "libs/locale/src/posix/*.cpp",
-    "libs/locale/src/posix/*.hpp",
-], allow_empty = True)
+] + glob(
+    [
+        "libs/locale/src/posix/*.cpp",
+        "libs/locale/src/posix/*.hpp",
+    ],
+    allow_empty = True,
+)
 
-BOOST_LOCALE_WIN32_SOURCES = BOOST_LOCALE_COMMON_SOURCES + glob([
-    "libs/locale/src/win32/*.cpp",
-    "libs/locale/src/win32/*.hpp",
-], allow_empty = True)
+BOOST_LOCALE_WIN32_SOURCES = BOOST_LOCALE_COMMON_SOURCES + glob(
+    [
+        "libs/locale/src/win32/*.cpp",
+        "libs/locale/src/win32/*.hpp",
+    ],
+    allow_empty = True,
+)
 
 BOST_LOCALE_STD_COPTS = [
     "-DBOOST_LOCALE_NO_POSIX_BACKEND=1",
@@ -1256,6 +1268,10 @@ boost_library(
         ":windows_x86_64": BOOST_LOCALE_WIN32_COPTS,
     }),
     includes = ["libs/locale/src/"],
+    linkopts = selects.with_or({
+        ("@platforms//os:osx", "@platforms//os:ios", "@platforms//os:watchos", "@platforms//os:tvos"): ["-liconv"],
+        ("@platforms//os:android", "@platforms//os:linux", ":windows_x86_64"): [],
+    }),
     deps = [
         ":assert",
         ":config",
@@ -1272,10 +1288,6 @@ boost_library(
         ":unordered",
         ":utility",
     ],
-    linkopts = selects.with_or({
-        ("@platforms//os:osx", "@platforms//os:ios", "@platforms//os:watchos", "@platforms//os:tvos"): ["-liconv"],
-        ("@platforms//os:android", "@platforms//os:linux", ":windows_x86_64"): [],
-    }),
 )
 
 boost_library(
@@ -2315,9 +2327,12 @@ _BOOST_TEST_DEPS = [
 # An uncompiled Boost.Test library, to be used through boost/test/included/*.
 boost_library(
     name = "test",
-    exclude_src = glob([
-        "libs/test/src/*.cpp",
-    ], allow_empty = True),
+    exclude_src = glob(
+        [
+            "libs/test/src/*.cpp",
+        ],
+        allow_empty = True,
+    ),
     deps = _BOOST_TEST_DEPS,
 )
 
@@ -2326,9 +2341,12 @@ boost_library(
 boost_library(
     name = "test.a",
     boost_name = "test",
-    exclude_hdr = glob([
-        "libs/test/include/boost/test/included/*.hpp",
-    ], allow_empty = True),
+    exclude_hdr = glob(
+        [
+            "libs/test/include/boost/test/included/*.hpp",
+        ],
+        allow_empty = True,
+    ),
     exclude_src = [
         "libs/test/src/test_main.cpp",
         "libs/test/src/cpp_main.cpp",
@@ -2343,9 +2361,12 @@ boost_so_library(
     name = "test.so",
     boost_name = "test",
     defines = ["BOOST_TEST_DYN_LINK"],
-    exclude_hdr = glob([
-        "libs/test/include/boost/test/included/*.hpp",
-    ], allow_empty = True),
+    exclude_hdr = glob(
+        [
+            "libs/test/include/boost/test/included/*.hpp",
+        ],
+        allow_empty = True,
+    ),
     exclude_src = [
         "libs/test/src/test_main.cpp",
         "libs/test/src/cpp_main.cpp",
@@ -2455,10 +2476,13 @@ cc_library(
 
 boost_library(
     name = "log",
-    srcs = glob([
-        "libs/log/src/setup/*.hpp",
-        "libs/log/src/setup/*.cpp",
-    ], allow_empty = True) + ["libs/locale/include/boost/locale/utf.hpp"],
+    srcs = glob(
+        [
+            "libs/log/src/setup/*.hpp",
+            "libs/log/src/setup/*.cpp",
+        ],
+        allow_empty = True,
+    ) + ["libs/locale/include/boost/locale/utf.hpp"],
     copts = BOOST_LOG_CFLAGS + [
         "-Iexternal/%s/libs/log/src/" % _repo_dir,
     ],
@@ -2657,11 +2681,14 @@ boost_library(
 
 boost_library(
     name = "url",
-    srcs = glob([
-        "libs/url/src/detail/**/*.cpp",
-        "libs/url/src/grammar/**/*.cpp",
-        "libs/url/src/rfc/**/*.cpp",
-    ], allow_empty = True),
+    srcs = glob(
+        [
+            "libs/url/src/detail/**/*.cpp",
+            "libs/url/src/grammar/**/*.cpp",
+            "libs/url/src/rfc/**/*.cpp",
+        ],
+        allow_empty = True,
+    ),
     deps = [
         ":align",
         ":assert",

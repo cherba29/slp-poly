@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
 cc_library(
     name = "benchmark",
     hdrs = [
@@ -9,10 +11,10 @@ cc_library(
     deps = [
         "//complexity:equation",
         "//complexity:tracker",
-        "@boost//:smart_ptr",
-        "@boost//:timer",
         "//math:base",
         "//math/vandermonde:fft_solver",
         "//math/vandermonde:quad_solver",
+        "@boost//:smart_ptr",
+        "@boost//:timer",
     ],
 )

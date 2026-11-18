@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//third_party:cppenum.bzl", "gen_cppenum")
 
 gen_cppenum(
@@ -46,10 +48,10 @@ cc_library(
         "//eval:code_generator",
         "//eval:univ_evaluator",
         "//eval/util:instruction_max_degree",
-        "@boost//:smart_ptr",
-        "@boost//:timer",
         "//math/util:prime",
         "//util:timer",
+        "@boost//:smart_ptr",
+        "@boost//:timer",
     ],
 )
 
@@ -70,11 +72,14 @@ cc_library(
 cc_test(
     name = "newton_test",
     srcs = ["Newton.t.cpp"],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":newton",
-        "@boost//:test.so",
         "//operation/field:setup",
+        "@boost//:test.so",
     ],
 )
 

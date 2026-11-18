@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
 cc_library(
     name = "field_benchmarks",
     srcs = [
@@ -31,7 +33,6 @@ cc_library(
         "//complexity:perf",
         "//eval:code_generator",
         "//eval/util:instruction_counter",
-        "@boost//:smart_ptr",
         "//interp:VandSolveTypeEnum",
         "//interp:interpolator",
         "//math/util:prime",
@@ -40,6 +41,7 @@ cc_library(
         "//operation/vandermonde:benchmark",
         "//runprofile:interp_profile",
         "//util:multi_index_map",
+        "@boost//:smart_ptr",
     ],
 )
 

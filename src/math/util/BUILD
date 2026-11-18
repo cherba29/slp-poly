@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
 cc_library(
     name = "prime",
     srcs = [
@@ -15,8 +17,8 @@ cc_library(
     deps = [
         ":modular-x86",
         ":random",
-        "@boost//:config",
         "//math:base",
+        "@boost//:config",
     ],
 )
 
@@ -44,9 +46,9 @@ cc_library(
         "//math/field:__pkg__",
     ],
     deps = [
-        "@boost//:smart_ptr",
         "//math:base",
         "//util:smart_assert",
+        "@boost//:smart_ptr",
     ],
 )
 

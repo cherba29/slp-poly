@@ -1,3 +1,6 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
 cc_library(
     name = "platform",
     srcs = [
@@ -6,8 +9,8 @@ cc_library(
     hdrs = [
         "Platform.h",
     ],
-    visibility = ["//:__pkg__"],
     defines = ["BOOST_BIND_GLOBAL_PLACEHOLDERS"],
+    visibility = ["//:__pkg__"],
     deps = [
         ":build_info",
         "@boost//:date_time",
@@ -25,7 +28,10 @@ cc_library(
 cc_test(
     name = "platform_test",
     srcs = ["Platform.t.cpp"],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":platform",
         "@boost//:test.so",

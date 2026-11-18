@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//third_party:cppenum.bzl", "gen_cppenum")
 
 gen_cppenum(enum_file = "ActionEnum.yaml")
@@ -17,14 +19,14 @@ cc_library(
     ],
     deps = [
         ":FieldOptionEnum",
-        "@boost//:algorithm",
-        "@boost//:optional",
         "//interp:PrunningEnum",
         "//interp:UnivInterpEnum",
         "//interp:VandSolveTypeEnum",
         "//interp:VarOrderEnum",
         "//math:base",
         "//util:smart_assert",
+        "@boost//:algorithm",
+        "@boost//:optional",
     ],
 )
 
@@ -33,7 +35,10 @@ cc_test(
     srcs = [
         "InterpProfile.t.cpp",
     ],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":interp_profile",
         "@boost//:test.so",
@@ -55,8 +60,8 @@ cc_library(
     deps = [
         ":ActionEnum",
         ":interp_profile",
-        "@boost//:optional",
         "//util:log",
+        "@boost//:optional",
     ],
 )
 
@@ -65,11 +70,14 @@ cc_test(
     srcs = [
         "RunProfile.t.cpp",
     ],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":runprofile",
-        "@boost//:test.so",
         "//runprofile/factory:command_line",
+        "@boost//:test.so",
     ],
 )
 

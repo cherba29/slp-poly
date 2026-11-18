@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//third_party:cppenum.bzl", "gen_cppenum")
 
 gen_cppenum(
@@ -63,7 +65,10 @@ cc_library(
 cc_test(
     name = "multi_index_map_test",
     srcs = ["MultiIndexMap.t.cpp"],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":multi_index_map",
         "@boost//:test.so",
@@ -97,7 +102,10 @@ cc_library(
 cc_test(
     name = "smart_assert_test",
     srcs = ["SmartAssert.t.cpp"],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":smart_assert",
         "@boost//:test.so",
@@ -121,7 +129,10 @@ cc_library(
 cc_test(
     name = "timer_test",
     srcs = ["Timer.t.cpp"],
-    defines = ["BOOST_TEST_MAIN", "BOOST_TEST_DYN_LINK"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
     deps = [
         ":timer",
         "@boost//:test.so",

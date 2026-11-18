@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//third_party:cppenum.bzl", "gen_cppenum")
 
 gen_cppenum(

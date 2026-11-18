@@ -9,13 +9,14 @@ module(
 bazel_dep(name = "rules_boost", repo_name = "com_github_nelhage_rules_boost")
 git_override(
     module_name = "rules_boost",
-    remote = "https://github.com/nelhage/rules_boost.git",
     commit = "d4d306ef48b7dbddf0389e48b90f6eb74ec18a71",
+    remote = "https://github.com/nelhage/rules_boost.git",
 )
 
 bazel_dep(name = "bazel_skylib", version = "1.9.0")
 bazel_dep(name = "platforms", version = "1.0.0")
-bazel_dep(name = "rules_cc", version = "0.2.14")
+bazel_dep(name = "rules_cc", version = "0.2.17")
+bazel_dep(name = "rules_python", version = "1.7.0")
 bazel_dep(name = "bzip2", version = "1.0.8.bcr.3")
 bazel_dep(name = "xz", version = "5.4.5.bcr.6")
 bazel_dep(name = "zstd", version = "1.5.7")
@@ -26,13 +27,13 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 http_archive(
     name = "boost",
     build_file = "//third_party:boost.BUILD",
+    patch_args = ["-p1"],
     patch_cmds = ["rm -f doc/pdf/BUILD"],
     patch_cmds_win = ["Remove-Item -Force doc/pdf/BUILD"],
     patches = ["@com_github_nelhage_rules_boost//:zlib.patch"],
-    patch_args = ["-p1"],
-    url = "https://github.com/boostorg/boost/releases/download/boost-1.92.0/boost-1.92.0-cmake.tar.gz",
     sha256 = "f51707c27359a0df0cac1beada86de31bb5eed5e8285592dadec384df99c2984",
     strip_prefix = "boost-1.92.0",
+    url = "https://github.com/boostorg/boost/releases/download/boost-1.92.0/boost-1.92.0-cmake.tar.gz",
 )
 
 ###############################################################################
@@ -42,12 +43,12 @@ git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl", "g
 
 git_repository(
     name = "com_github_cherba29_cppenum",
-    remote = "https://github.com/cherba29/cppenum.git",
-    commit = "6a397954de355d40cb18842b247d802c84aeb467",
     build_file = "//third_party:cppenum.BUILD",
+    commit = "6a397954de355d40cb18842b247d802c84aeb467",
+    remote = "https://github.com/cherba29/cppenum.git",
 )
 
 ###############################################################################
 # Python toolchain (autodetect host python with PyYAML)
 ###############################################################################
-register_toolchains("@bazel_tools//tools/python:autodetecting_toolchain")
+register_toolchains("@rules_python//python:autodetecting_toolchain")
