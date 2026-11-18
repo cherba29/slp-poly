@@ -6,9 +6,10 @@
  * @brief Implementation of multiindex class
  */
 
-#include <map>
-//#include <vector>
+#include <yaml-cpp/yaml.h>
+
 #include <boost/variant.hpp>
+#include <map>
 #include <sstream>
 #include <string>
 
@@ -40,8 +41,6 @@ class MultiIndexMap {
       value_;
 
   static MultiIndexMap error_;
-
-  friend class stream_value;
 
  public:
   const MultiIndexMap& operator[](const std::string& idx) const;
@@ -86,9 +85,21 @@ class MultiIndexMap {
     return *this == oss.str();
   }
 
+  bool empty() const;
+
+  YAML::Node toYaml() const;
+
   friend std::ostream& operator<<(std::ostream& os, const MultiIndexMap& val);
 };
 
 }  // namespace util
+
+namespace YAML {
+template <>
+struct convert<util::MultiIndexMap> {
+  static Node encode(const util::MultiIndexMap& rhs) { return rhs.toYaml(); }
+  static bool decode(const Node& node, util::MultiIndexMap& rhs);
+};
+}  // namespace YAML
 
 #endif  // NTRP_UTIL_MULTIINDEXMAP_H

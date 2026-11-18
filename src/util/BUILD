@@ -59,6 +59,7 @@ cc_library(
     ],
     deps = [
         "@boost//:variant",
+        "@yaml-cpp//:yaml-cpp",
     ],
 )
 

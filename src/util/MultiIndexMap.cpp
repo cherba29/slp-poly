@@ -22,62 +22,6 @@
 #include <sstream>
 #include <string>
 
-namespace {
-bool stringContains(const std::string& str, const char* substrings[],
-                    int nSubStrings) {
-  for (int i = 0; i < nSubStrings; ++i) {
-    if (str.find(substrings[i]) != std::string::npos) return true;
-  }
-  return false;
-}
-
-const char* needToQuote[] = {":", "[", "?", "]", "@", "!", "'", "`", "\"",
-                             "{", "}", "&", "%", "#", ",", " ", "|", "*"};
-
-const int needToQuoteSize = sizeof(needToQuote) / sizeof(const char*);
-
-std::string ymlEscapeString(const std::string& str) {
-  if (stringContains(str, needToQuote, needToQuoteSize)) {
-    std::ostringstream oss;
-    oss << '"';
-    for (std::string::const_iterator i = str.begin(), end = str.end(); i != end;
-         ++i) {
-      unsigned char c = *i;
-      if (' ' <= c and c <= '~' and c != '\\' and c != '"') {
-        oss << c;
-      } else {
-        oss << '\\';
-        switch (c) {
-          case '"':
-            oss << '"';
-            break;
-          case '\\':
-            oss << '\\';
-            break;
-          case '\t':
-            oss << 't';
-            break;
-          case '\r':
-            oss << 'r';
-            break;
-          case '\n':
-            oss << 'n';
-            break;
-          default:
-            char const* const hexdig = "0123456789ABCDEF";
-            oss << 'x';
-            oss << hexdig[c >> 4];
-            oss << hexdig[c & 0xF];
-        }
-      }
-    }
-    oss << '"';
-    return oss.str();
-  }
-  return str;
-}
-}  // namespace
-
 namespace util {
 
 MultiIndexMap MultiIndexMap::error_;
@@ -136,54 +80,85 @@ MultiIndexMap& MultiIndexMap::operator+=(const MultiIndexMap& val) {
   return *this;
 }
 
-class stream_value : public boost::static_visitor<> {
-  std::ostream* os_;
-  int indent_;
+bool MultiIndexMap::empty() const {
+  switch (value_.which()) {
+    case STRING:
+      return boost::get<std::string>(value_).empty();
+    case LIST:
+      return boost::get<Mil>(value_).empty();
+    case MAP:
+      return boost::get<Mim>(value_).empty();
+    default:
+      return true;
+  }
+}
 
- public:
-  stream_value(std::ostream* os, int indent) : os_(os), indent_(indent) {}
-  void operator()(const std::string& str) const {
-    *os_ << ymlEscapeString(str);
-  }
-  void operator()(const MultiIndexMap::Mil& list) const {
-    MultiIndexMap::Mil::const_iterator it;
-    for (it = list.begin(); it != list.end(); ++it) {
-      if (it->second.value_.which() != MultiIndexMap::STRING) break;
-    }
-    bool isPureList = (it == list.end());
-    if (isPureList) {
-      *os_ << "[ ";
-      for (it = list.begin(); it != list.end(); ++it) {
-        if (it != list.begin()) *os_ << ", ";
-        *os_ << it->second;
+YAML::Node MultiIndexMap::toYaml() const {
+  switch (value_.which()) {
+    case STRING: {
+      const std::string& str = boost::get<std::string>(value_);
+      if (str.empty()) {
+        return YAML::Node();
       }
-      *os_ << " ]";
-    } else {
-      for (it = list.begin(); it != list.end(); ++it) {
-        *os_ << std::endl;
-        for (int i = 0; i < indent_; ++i) *os_ << "  ";
-        *os_ << it->first << ": ";
-        *os_ << it->second;
+      return YAML::Node(str);
+    }
+    case LIST: {
+      const Mil& list = boost::get<Mil>(value_);
+      YAML::Node node(YAML::NodeType::Sequence);
+      for (Mil::const_iterator it = list.begin(); it != list.end(); ++it) {
+        node.push_back(it->second.toYaml());
       }
+      return node;
     }
-  }
-  void operator()(const MultiIndexMap::Mim& map) const {
-    MultiIndexMap::Mim::const_iterator it;
-    for (it = map.begin(); it != map.end(); ++it) {
-      *os_ << std::endl;
-      for (int i = 0; i < indent_; ++i) *os_ << "  ";
-      *os_ << it->first << ": ";
-      *os_ << it->second;
+    case MAP: {
+      const Mim& map = boost::get<Mim>(value_);
+      YAML::Node node(YAML::NodeType::Map);
+      for (Mim::const_iterator it = map.begin(); it != map.end(); ++it) {
+        node[it->first] = it->second.toYaml();
+      }
+      return node;
     }
+    default:
+      return YAML::Node();
   }
-};
+}
 
 std::ostream& operator<<(std::ostream& os, const MultiIndexMap& val) {
-  static int indent = -1;
-  indent += 1;
-  boost::apply_visitor(stream_value(&os, indent), val.value_);
-  indent -= 1;
+  if (val.empty()) {
+    return os;
+  }
+  YAML::Node node = val.toYaml();
+  if (node.IsDefined() && !node.IsNull()) {
+    os << node;
+  }
   return os;
 }
 
 }  // namespace util
+
+namespace YAML {
+
+bool convert<util::MultiIndexMap>::decode(const Node& node,
+                                          util::MultiIndexMap& rhs) {
+  if (node.IsScalar()) {
+    rhs = node.as<std::string>();
+    return true;
+  } else if (node.IsSequence()) {
+    for (std::size_t i = 0; i < node.size(); ++i) {
+      util::MultiIndexMap item;
+      convert<util::MultiIndexMap>::decode(node[i], item);
+      rhs += item;
+    }
+    return true;
+  } else if (node.IsMap()) {
+    for (const_iterator it = node.begin(); it != node.end(); ++it) {
+      util::MultiIndexMap item;
+      convert<util::MultiIndexMap>::decode(it->second, item);
+      rhs[it->first.as<std::string>()] = item;
+    }
+    return true;
+  }
+  return false;
+}
+
+}  // namespace YAML

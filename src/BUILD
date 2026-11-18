@@ -26,6 +26,7 @@ cc_binary(
         "//util:multi_index_map",
         "//util:timer",
         "@boost//:timer",
+        "@yaml-cpp//:yaml-cpp",
     ],
 )
 

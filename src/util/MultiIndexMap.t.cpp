@@ -58,8 +58,8 @@ BOOST_AUTO_TEST_CASE(multiindex_string) {
   output << m;
 
   BOOST_CHECK(!output.is_empty(false /* flush stream */));
-  BOOST_CHECK(output.check_length(sizeof(str) + 1, false));
-  BOOST_CHECK(output.is_equal("\"Hello World\"", false));
+  BOOST_CHECK(output.check_length(sizeof(str) - 1, false));
+  BOOST_CHECK(output.is_equal(str, false));
 }
 /******************************************************************************/
 BOOST_AUTO_TEST_CASE(multiindex_test_map) {
@@ -74,7 +74,7 @@ BOOST_AUTO_TEST_CASE(multiindex_test_map) {
 
   output << m;
 
-  const char expected[] = "\ntest: \"Hello World\"";
+  const char expected[] = "test: Hello World";
 
   BOOST_CHECK(!output.is_empty(false /* flush stream */));
   BOOST_CHECK(output.check_length(sizeof(expected) - 1, false));
@@ -92,7 +92,7 @@ BOOST_AUTO_TEST_CASE(multiindex_test_idx_map) {
 
   output << m;
 
-  const char expected[] = "\ntest: \n  subtest: \"Hello World\"";
+  const char expected[] = "test:\n  subtest: Hello World";
 
   BOOST_CHECK(!output.is_empty(false /* flush stream */));
   BOOST_CHECK(output.check_length(sizeof(expected) - 1, false));
@@ -109,7 +109,7 @@ BOOST_AUTO_TEST_CASE(multiindex_test_list) {
 
   output << m;
 
-  const char expected[] = "[ \"Hello World\" ]";
+  const char expected[] = "- Hello World";
 
   BOOST_CHECK(!output.is_empty(false /* flush stream */));
   BOOST_CHECK(output.check_length(sizeof(expected) - 1, false));
@@ -127,7 +127,7 @@ BOOST_AUTO_TEST_CASE(multiindex_test_list2) {
 
   output << m;
 
-  const char expected[] = "[ x, t_1, t_2 ]";
+  const char expected[] = "- x\n- t_1\n- t_2";
 
   BOOST_CHECK(!output.is_empty(false /* flush stream */));
   BOOST_CHECK(output.check_length(sizeof(expected) - 1, false));
@@ -203,4 +203,43 @@ BOOST_AUTO_TEST_CASE(multiindex_copy_assignment) {
   MultiIndexMap b;
   b = a;
   BOOST_CHECK_EQUAL(b["key"], "value");
+}
+/******************************************************************************/
+BOOST_AUTO_TEST_CASE(multiindex_to_yaml_and_convert) {
+  MultiIndexMap m;
+  m["app"]["name"] = "slp-poly";
+  m["app"]["version"] = 1;
+  m["items"] += "first";
+  m["items"] += "second";
+
+  YAML::Node node = m.toYaml();
+  BOOST_CHECK(node.IsMap());
+  BOOST_CHECK_EQUAL(node["app"]["name"].as<std::string>(), "slp-poly");
+  BOOST_CHECK_EQUAL(node["app"]["version"].as<int>(), 1);
+  BOOST_CHECK_EQUAL(node["items"].size(), 2u);
+  BOOST_CHECK_EQUAL(node["items"][0].as<std::string>(), "first");
+  BOOST_CHECK_EQUAL(node["items"][1].as<std::string>(), "second");
+
+  // Test YAML::convert encode
+  YAML::Node encoded = YAML::Node(m);
+  BOOST_CHECK_EQUAL(encoded["app"]["name"].as<std::string>(), "slp-poly");
+
+  // Test YAML::convert decode
+  MultiIndexMap decoded;
+  decoded = node.as<MultiIndexMap>();
+  BOOST_CHECK_EQUAL(decoded["app"]["name"], "slp-poly");
+  BOOST_CHECK_EQUAL(decoded["app"]["version"], "1");
+  BOOST_CHECK_EQUAL(decoded["items"][0], "first");
+  BOOST_CHECK_EQUAL(decoded["items"][1], "second");
+
+  // Test empty map toYaml
+  MultiIndexMap emptyMap;
+  YAML::Node emptyNode = emptyMap.toYaml();
+  BOOST_CHECK(emptyNode.IsNull());
+
+  // Test decoding undefined / invalid node
+  YAML::Node invalidNode;
+  MultiIndexMap invalidTarget;
+  BOOST_CHECK(
+      !YAML::convert<MultiIndexMap>::decode(invalidNode, invalidTarget));
 }

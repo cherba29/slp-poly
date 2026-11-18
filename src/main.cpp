@@ -29,6 +29,8 @@
 #include "util/MultiIndexMap.h"
 #include "util/Timer.h"
 
+#include <yaml-cpp/yaml.h>
+
 #include <boost/timer/timer.hpp>
 #include <fstream>
 #include <iostream>
@@ -170,7 +172,10 @@ ReturnValue saveData(const util::MultiIndexMap& storage,
   }
 
   LAPP1_ << "Writing out result into file";
-  ofile << storage;  // write out all results to file
+  YAML::Node root = storage.toYaml();
+  if (root.IsDefined() && !root.IsNull()) {
+    ofile << root << std::endl;
+  }
   ofile.close();
   LAPP_ << "Done.";
 
