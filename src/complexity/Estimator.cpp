@@ -114,9 +114,27 @@ void fitCoefficients(const Equation& eq,
                              nTerms);
 }
 
+unsigned int computeAchievedDigits(long double relErr, unsigned int maxDigits) {
+  const unsigned int cap = (maxDigits > 0) ? maxDigits : 6;
+  if (!std::isfinite(relErr)) {
+    return 1;
+  }
+  if (relErr <= 0.0L) {
+    return cap;
+  }
+  const long double rawDigits = -std::log10(relErr) + 1.0e-9L;
+  if (rawDigits < 1.0L) {
+    return 1;
+  }
+  const unsigned int digits =
+      static_cast<unsigned int>(std::floor(rawDigits));
+  return std::min(digits, cap);
+}
+
 }  // anonymous namespace
 
 void Estimator::run(double maxRunTime, unsigned int precisionDigits) {
+  achievedPrecisionDigits_ = 0;
   LDBG_ << "Estimating for up to " << maxRunTime
         << " seconds (precisionDigits=" << precisionDigits << ")";
   if (!tracker_) {
@@ -189,6 +207,10 @@ void Estimator::run(double maxRunTime, unsigned int precisionDigits) {
 
   bool hasPrevCoeff = false;
   long double prevLeadCoeff = 0.0L;
+  long double lastCoeffRelErr = std::numeric_limits<long double>::infinity();
+  size_t lastCheckRound = 0;
+  size_t completedRounds = 0;
+  bool reachedExactMatch = false;
   std::vector<long double> coeffs(nTerms, 0.0L);
   size_t nextCheckRound = 0;
 
@@ -213,6 +235,7 @@ void Estimator::run(double maxRunTime, unsigned int precisionDigits) {
     if (!completedRound) {
       break;
     }
+    completedRounds = round + 1;
 
     if (round < nextCheckRound) {
       continue;
@@ -246,36 +269,50 @@ void Estimator::run(double maxRunTime, unsigned int precisionDigits) {
       continue;
     }
 
-    if (hasPrevCoeff && precisionDigits > 0) {
+    if (hasPrevCoeff) {
       const long double coeffRelErr =
           std::fabs(currLeadCoeff - prevLeadCoeff) / std::fabs(currLeadCoeff);
+      lastCoeffRelErr = coeffRelErr;
+      lastCheckRound = completedRounds;
 
-      LDBG_ << "Round " << (round + 1) << " (totTime=" << totTime
+      LDBG_ << "Round " << completedRounds << " (totTime=" << totTime
             << "s, tol=" << tolerance << "): maxRelStdErr=" << maxRelStdErr
             << ", coeffRelErr=" << coeffRelErr
             << ", leadCoeff=" << currLeadCoeff;
 
-      const bool exactMatch = (maxRelStdErr == 0.0L && coeffRelErr == 0.0L);
-      const bool converged =
-          exactMatch || ((round + 1) >= kMinNoisyRounds &&
-                         maxRelStdErr <= tolerance && coeffRelErr <= tolerance);
-      if (converged) {
-        LDBG_ << "Reached target accuracy (" << precisionDigits
-              << " decimal digits) after " << (round + 1) << " rounds in "
-              << totTime << " seconds";
-        break;
+      if (precisionDigits > 0) {
+        const bool exactMatch = (maxRelStdErr == 0.0L && coeffRelErr == 0.0L);
+        const bool converged =
+            exactMatch || (completedRounds >= kMinNoisyRounds &&
+                           maxRelStdErr <= tolerance &&
+                           coeffRelErr <= tolerance);
+        if (converged) {
+          reachedExactMatch = exactMatch;
+          LDBG_ << "Reached target accuracy (" << precisionDigits
+                << " decimal digits) after " << completedRounds << " rounds in "
+                << totTime << " seconds";
+          break;
+        }
       }
+    } else {
+      lastCheckRound = completedRounds;
     }
 
     prevLeadCoeff = currLeadCoeff;
     hasPrevCoeff = true;
   }
 
-  // Commit the refined measurements to the tracker.
+  // Compute final statistics and commit the refined measurements to tracker.
+  std::vector<long double> finalEstTimes(numSizes, 0.0L);
+  long double finalMaxRelStdErr = 0.0L;
   int nMeasurements = 0;
   for (size_t j = 0; j < numSizes; ++j) {
     if (!samples[j].empty()) {
       const TrimmedStats stats = computeTrimmedStats(samples[j]);
+      finalEstTimes[j] = stats.mean;
+      if (stats.relStdErr > finalMaxRelStdErr) {
+        finalMaxRelStdErr = stats.relStdErr;
+      }
       tracker_->addMeasurement(sizes[j], stats.mean, sizes[j]);
       nMeasurements++;
     }
@@ -284,7 +321,32 @@ void Estimator::run(double maxRunTime, unsigned int precisionDigits) {
   if (nMeasurements < nTerms) {
     LWRN_ << "Was not able to get accurate estimate in " << maxRunTime
           << " secs. Got " << nMeasurements << ", need " << nTerms;
+    achievedPrecisionDigits_ = 1;
+    tracker_->setPrecisionDigits(achievedPrecisionDigits_);
+    return;
   }
+
+  if (reachedExactMatch) {
+    achievedPrecisionDigits_ = (precisionDigits > 0) ? precisionDigits : 6;
+  } else {
+    if (static_cast<size_t>(nMeasurements) == numSizes && hasPrevCoeff &&
+        completedRounds > lastCheckRound) {
+      fitCoefficients(eqTemplate, sizes, finalEstTimes, &coeffs);
+      const long double finalLeadCoeff = coeffs[nTerms - 1];
+      if (std::isfinite(finalLeadCoeff) && finalLeadCoeff > 0.0L) {
+        lastCoeffRelErr = std::fabs(finalLeadCoeff - prevLeadCoeff) /
+                          std::fabs(finalLeadCoeff);
+      }
+    }
+    const long double effectiveRelErr =
+        std::max(finalMaxRelStdErr, lastCoeffRelErr);
+    achievedPrecisionDigits_ =
+        computeAchievedDigits(effectiveRelErr, precisionDigits);
+  }
+  tracker_->setPrecisionDigits(achievedPrecisionDigits_);
+  LDBG_ << "Achieved " << achievedPrecisionDigits_
+        << " digits precision after " << completedRounds << " rounds in "
+        << elapsedBudget() << " seconds";
 }
 
 }  // namespace complexity

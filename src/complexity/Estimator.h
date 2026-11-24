@@ -42,13 +42,14 @@ typedef boost::function<long double(long double size)> TestFunction;
 class Estimator {
   TestFunction f_;
   boost::shared_ptr<TrackWithEqn> tracker_;
+  unsigned int achievedPrecisionDigits_;
 
  public:
   /**
    * @brief Constructor
    */
   Estimator(TestFunction f, boost::shared_ptr<TrackWithEqn> t)
-      : f_(f), tracker_(t) {}
+      : f_(f), tracker_(t), achievedPrecisionDigits_(0) {}
 
   /**
    * @brief Destructor
@@ -64,6 +65,14 @@ class Estimator {
    *        means relative error <= 10^-3). Pass 0 to disable early stopping.
    */
   void run(double maxRunTime, unsigned int precisionDigits = 3);
+
+  /**
+   * @brief Return the number of significant decimal digits of accuracy achieved
+   *        during the most recent run().
+   */
+  unsigned int getAchievedPrecisionDigits() const {
+    return achievedPrecisionDigits_;
+  }
 
   boost::shared_ptr<TrackWithEqn> getTracker() { return tracker_; }
 

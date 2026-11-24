@@ -27,18 +27,21 @@ class FieldBenchmarks {
     util::MultiIndexMap& m = *mmap;  // Reference is more convenient
 
     const double MAX_FIELD_TEST_TIME = 5.0;  // seconds
+    const unsigned int FIELD_PRECISION_DIGITS = 3;
     const std::string algKey = fieldId + "_" + alg.toString();
     {
       using namespace complexity;
       Perf::registerAlg<LinearEquation>(algKey);
 
-      Perf::exercise(algKey, BENCHMARKER(), MAX_FIELD_TEST_TIME);
+      Perf::exercise(algKey, BENCHMARKER(), MAX_FIELD_TEST_TIME,
+                     FIELD_PRECISION_DIGITS);
       const Equation* eq = Perf::getEquation(algKey);
 
       if (eq) {
         LAPP1_ << alg.toString() << ": " << std::fixed << std::setprecision(4)
                << eq->solveFor(1.0) << " ops/sec";
-        LAPP1_ << "  equation " << std::scientific << *eq;
+        LAPP1_ << "  equation " << std::scientific << *eq << " ("
+               << eq->getPrecisionDigits() << " digits precision)";
         m["equation"] = *eq;
         m["evals_sec"] = eq->solveFor(1.0);
       } else {
@@ -121,21 +124,25 @@ class FieldBenchmarks {
         complexity::AlgEnum::FIELD_INV, fieldId, &(m["operation"]["inv"]));
 
     const double BENCHMARK_TIME_LIMIT = 2.0;
+    const unsigned int BENCHMARK_PRECISION_DIGITS = 3;
     {
       LAPP1_ << "Benchmarking " << complexity::AlgEnum::VAND_QUAD_SETUP
-             << " for " << BENCHMARK_TIME_LIMIT << " sec";
+             << " for up to " << BENCHMARK_TIME_LIMIT << " sec (target "
+             << BENCHMARK_PRECISION_DIGITS << " digits precision)";
       const complexity::AlgEnum alg = complexity::AlgEnum::VAND_QUAD_SETUP;
       const std::string algKey = fieldId + "_" + alg.toString();
       complexity::Perf::registerAlg<complexity::QuadEquation>(algKey);
       complexity::Perf::exercise(algKey,
                                  operation::vandermonde::QuadSetup<F>(),
-                                 BENCHMARK_TIME_LIMIT);
+                                 BENCHMARK_TIME_LIMIT,
+                                 BENCHMARK_PRECISION_DIGITS);
       const complexity::Equation* eq = complexity::Perf::getEquation(algKey);
       if (eq) {
         double timeToEval = eq->evaluateAt(1000000);
         LAPP1_ << "Vandermonde Quad setup for size 1000000 in " << std::fixed
                << std::setprecision(4) << timeToEval << " secs equation "
-               << std::scientific << *eq;
+               << std::scientific << *eq << " (" << eq->getPrecisionDigits()
+               << " digits precision)";
         m["vandermonde"]["setup"]["quad"]["equation"] = *eq;
       } else {
         LWRN_ << "  equation NULL";

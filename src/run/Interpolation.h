@@ -242,17 +242,20 @@ class Interpolation {
 
       Perf::registerAlg<BigOLinearEquation>(AlgEnum::VAL_OF_EVAL);
 
-      const double BENCHMARK_TIME_LIMIT = 2.0;
+      const double BENCHMARK_TIME_LIMIT = 5.0;
+      const unsigned int BENCHMARK_PRECISION_DIGITS = 6;
       {
-        LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SETUP << " for "
-               << BENCHMARK_TIME_LIMIT << " sec";
+        LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SETUP << " for up to "
+               << BENCHMARK_TIME_LIMIT << " sec (target "
+               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_VAND_QUAD_SETUP,
                        operation::vandermonde::QuadSetup<F>(),
-                       BENCHMARK_TIME_LIMIT);
+                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
         if (eq) {
-          LAPP1_ << "  equation " << *eq;
+          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
+                 << " digits precision)";
           m["vandermonde"]["quad"]["setup"]["speed"]["equation"] = *eq;
         } else {
           LWRN_ << "  equation NULL";
@@ -260,15 +263,17 @@ class Interpolation {
         }
       }
       {
-        LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SOLVE << " for "
-               << BENCHMARK_TIME_LIMIT << " sec";
+        LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SOLVE << " for up to "
+               << BENCHMARK_TIME_LIMIT << " sec (target "
+               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_VAND_QUAD_SOLVE,
                        operation::vandermonde::QuadSolve<F>(),
-                       BENCHMARK_TIME_LIMIT);
+                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
         if (eq) {
-          LAPP1_ << "  equation " << *eq;
+          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
+                 << " digits precision)";
           m["vandermonde"]["quad"]["solve"]["speed"]["equation"] = *eq;
         } else {
           LWRN_ << "  equation NULL";
@@ -276,15 +281,17 @@ class Interpolation {
         }
       }
       {
-        LAPP1_ << "Benchmarking " << AlgEnum::VAND_FFT_SETUP << " for "
-               << BENCHMARK_TIME_LIMIT << " sec";
+        LAPP1_ << "Benchmarking " << AlgEnum::VAND_FFT_SETUP << " for up to "
+               << BENCHMARK_TIME_LIMIT << " sec (target "
+               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_VAND_FFT_SETUP,
                        operation::vandermonde::FFTSetup<F>(),
-                       BENCHMARK_TIME_LIMIT);
+                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_VAND_FFT_SETUP);
         if (eq) {
-          LAPP1_ << "  equation " << *eq;
+          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
+                 << " digits precision)";
           m["vandermonde"]["fft"]["setup"]["speed"]["equation"] = *eq;
         } else {
           LWRN_ << "  equation NULL";
@@ -292,15 +299,17 @@ class Interpolation {
         }
       }
       {
-        LAPP1_ << "Benchmarking " << AlgEnum::VAND_FFT_SOLVE << " for "
-               << BENCHMARK_TIME_LIMIT << " sec";
+        LAPP1_ << "Benchmarking " << AlgEnum::VAND_FFT_SOLVE << " for up to "
+               << BENCHMARK_TIME_LIMIT << " sec (target "
+               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_VAND_FFT_SOLVE,
                        operation::vandermonde::FFTSolve<F>(),
-                       BENCHMARK_TIME_LIMIT);
+                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
         if (eq) {
-          LAPP1_ << "  equation " << *eq;
+          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
+                 << " digits precision)";
           m["vandermonde"]["fft"]["solve"]["speed"]["equation"] = *eq;
         } else {
           LWRN_ << "  equation NULL";
@@ -308,14 +317,17 @@ class Interpolation {
         }
       }
       {
-        LAPP1_ << "Benchmarking " << AlgEnum::EVAL << " for "
-               << BENCHMARK_TIME_LIMIT << " sec";
+        LAPP1_ << "Benchmarking " << AlgEnum::EVAL << " for up to "
+               << BENCHMARK_TIME_LIMIT << " sec (target "
+               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_EVAL,
-                       operation::eval::Evaluator<F>(bbeval), 2.0);
+                       operation::eval::Evaluator<F>(bbeval),
+                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_EVAL);
         if (eq) {
-          LAPP1_ << "  equation " << *eq;
+          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
+                 << " digits precision)";
           m["evaluator"]["speed"]["equation"] = *eq;
         } else {
           LWRN_ << "  equation NULL";

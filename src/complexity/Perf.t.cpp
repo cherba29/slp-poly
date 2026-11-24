@@ -24,6 +24,7 @@
 #include <boost/test/unit_test.hpp>
 #include <chrono>
 #include <cmath>
+#include <sstream>
 
 BOOST_AUTO_TEST_SUITE(complexity)
 
@@ -215,6 +216,65 @@ BOOST_AUTO_TEST_CASE(test_estimator_stops_early_noisy_and_respects_budget) {
     est.run(0.05, 0);
 
     BOOST_CHECK_GE(simulatedTime, 0.05L);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_equation_prints_achieved_precision) {
+  // Exact function targeting 6 digits prints 6 significant digits.
+  {
+    boost::shared_ptr<TrackWithEqn> tracker(new Tracker<BigOLinearEquation>());
+    TestFunction exactLinear = [](long double size) -> long double {
+      return 1.234567e-6L * size;
+    };
+
+    Estimator est(exactLinear, tracker);
+    est.run(5.0, 6);
+
+    BOOST_CHECK_EQUAL(est.getAchievedPrecisionDigits(), 6u);
+    const Equation& eq = tracker->getEquation();
+    BOOST_CHECK_EQUAL(eq.getPrecisionDigits(), 6u);
+
+    std::ostringstream oss;
+    oss << eq;
+    BOOST_CHECK_EQUAL(oss.str(), "1.23457e-06*n");
+  }
+
+  // Formatting respects achieved precision in both default and scientific modes
+  // and restores stream precision afterward.
+  {
+    BigOQuadEquation eq;
+    eq.getCoeffs()[0] = 6.012345e-9L;
+    eq.setPrecisionDigits(4);
+
+    std::ostringstream ossDefault;
+    ossDefault << eq;
+    BOOST_CHECK_EQUAL(ossDefault.str(), "6.012e-09*n^2");
+    BOOST_CHECK_EQUAL(ossDefault.precision(), 6);
+
+    std::ostringstream ossSci;
+    ossSci << std::scientific << eq;
+    BOOST_CHECK_EQUAL(ossSci.str(), "6.012e-09*n^2");
+    BOOST_CHECK_EQUAL(ossSci.precision(), 6);
+  }
+
+  // Noisy function that hits time budget reports actual achieved digits (< 6).
+  {
+    boost::shared_ptr<TrackWithEqn> tracker(new Tracker<BigOLinearEquation>());
+    int callIdx = 0;
+    TestFunction noisyLinear = [&](long double size) -> long double {
+      ++callIdx;
+      const int bucket = ((callIdx * 7) % 5) - 2;  // -2, -1, 0, 1, 2
+      const long double noise = 1.0L + 0.01L * bucket;
+      return 1.234567e-6L * size * noise;
+    };
+
+    Estimator est(noisyLinear, tracker);
+    est.run(0.05, 6);
+
+    const unsigned int achieved = est.getAchievedPrecisionDigits();
+    BOOST_CHECK_GE(achieved, 1u);
+    BOOST_CHECK_LT(achieved, 6u);
+    BOOST_CHECK_EQUAL(tracker->getEquation().getPrecisionDigits(), achieved);
   }
 }
 

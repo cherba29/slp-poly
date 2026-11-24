@@ -86,6 +86,18 @@ class TrackWithEqn {
    * residual errors of each measurement
    */
   long double getResidual() const;
+
+  /**
+   * @brief Set achieved precision in decimal digits on the tracked equation.
+   */
+  void setPrecisionDigits(unsigned int digits) {
+    eqn_.setPrecisionDigits(digits);
+  }
+
+  /**
+   * @brief Get achieved precision in decimal digits of the tracked equation.
+   */
+  unsigned int getPrecisionDigits() const { return eqn_.getPrecisionDigits(); }
 };
 
 /**

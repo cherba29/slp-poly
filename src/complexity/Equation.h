@@ -21,7 +21,21 @@ namespace complexity {
  */
 
 class Equation {
+  unsigned int precisionDigits_;
+
  public:
+  Equation() : precisionDigits_(0) {}
+
+  /**
+   * @brief Return achieved precision in significant decimal digits (0 = unset).
+   */
+  unsigned int getPrecisionDigits() const { return precisionDigits_; }
+
+  /**
+   * @brief Set achieved precision in significant decimal digits.
+   */
+  void setPrecisionDigits(unsigned int digits) { precisionDigits_ = digits; }
+
   /**
    * @brief return number of terms in this equation
    */
@@ -155,6 +169,17 @@ class Equation {
 };
 
 inline std::ostream& operator<<(std::ostream& os, const Equation& ce) {
+  const std::streamsize savedPrecision = os.precision();
+  const unsigned int digits = ce.getPrecisionDigits();
+  if (digits > 0) {
+    const std::ios_base::fmtflags floatFlags =
+        os.flags() & std::ios_base::floatfield;
+    if (floatFlags == std::ios_base::scientific) {
+      os.precision(digits > 1 ? static_cast<std::streamsize>(digits - 1) : 0);
+    } else if (floatFlags != std::ios_base::fixed) {
+      os.precision(static_cast<std::streamsize>(digits));
+    }
+  }
   bool first = true;
   const long double* coeffs = ce.getCoeffs();
   const char** names = ce.getTermNames();
@@ -168,6 +193,7 @@ inline std::ostream& operator<<(std::ostream& os, const Equation& ce) {
       first = false;
     }
   }
+  os.precision(savedPrecision);
   return os;
 }
 
