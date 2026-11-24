@@ -16,8 +16,16 @@ namespace math::field {
 //*****************************************************************************
 template <typename T>
 __forceinline Field<T>::Field(typename Field<T>::sbase_type v) {
-  val_ = (v < 0) ? (modulus + v)
-                 : ((static_cast<unsigned>(v) < modulus) ? v : (v - modulus));
+  const ubase_type m = modulus;
+  if (v < 0) {
+    const ubase_type neg =
+        static_cast<ubase_type>(0) - static_cast<ubase_type>(v);
+    const ubase_type rem = (neg < m) ? neg : (neg % m);
+    val_ = (rem == 0) ? 0 : (m - rem);
+  } else {
+    const ubase_type uv = static_cast<ubase_type>(v);
+    val_ = (uv < m) ? uv : (uv % m);
+  }
 }
 //*****************************************************************************
 // template <typename T>
@@ -28,14 +36,7 @@ __forceinline Field<T>::Field(typename Field<T>::sbase_type v) {
 //*****************************************************************************
 template <typename T>
 __forceinline Field<T>& Field<T>::operator+=(const Field<T>& right) {
-  // Ensure no overflow
-  val_ = modulus - val_;  // negate
-  if (val_ > right.val_) {
-    val_ -= right.val_;
-    val_ = modulus - val_;  // negate
-  } else {
-    val_ = right.val_ - val_;
-  }
+  val_ = math::addNorm(val_, right.val_, modulus);
   return *this;
 }
 //*****************************************************************************
@@ -57,16 +58,15 @@ void Field<T>::setTo() {
 //*****************************************************************************
 template <typename T>
 __forceinline void Field<T>::setTo(typename Field<T>::sbase_type v) {
+  const ubase_type m = modulus;
   if (v < 0) {
-    if (static_cast<T>(-v) < modulus)
-      val_ = modulus + v;
-    else
-      val_ = modulus - (v + modulus);
+    const ubase_type neg =
+        static_cast<ubase_type>(0) - static_cast<ubase_type>(v);
+    const ubase_type rem = (neg < m) ? neg : (neg % m);
+    val_ = (rem == 0) ? 0 : (m - rem);
   } else {
-    if (static_cast<T>(v) < modulus)
-      val_ = v;
-    else
-      val_ = v - modulus;
+    const ubase_type uv = static_cast<ubase_type>(v);
+    val_ = (uv < m) ? uv : (uv % m);
   }
 }
 //*****************************************************************************
@@ -127,13 +127,7 @@ __forceinline bool Field<T>::hasInverse() const {
 template <typename T>
 __forceinline Field<T> operator+(const Field<T>& left, const Field<T>& right) {
   Field<T> A;
-  A.val_ = Field<T>::modulus - left.val_;
-  if (A.val_ > right.val_) {
-    A.val_ -= right.val_;
-    A.val_ = Field<T>::modulus - A.val_;
-  } else {
-    A.val_ = right.val_ - A.val_;
-  }
+  A.val_ = math::addNorm(left.val_, right.val_, Field<T>::modulus);
   return A;
 }
 //*****************************************************************************
@@ -145,10 +139,7 @@ __forceinline Field<T> operator/(const Field<T>& left, const Field<T>& right) {
 template <typename T>
 __forceinline Field<T> operator-(const Field<T>& left, const Field<T>& right) {
   Field<T> A;
-  if (left.val_ >= right.val_)
-    A.val_ = left.val_ - right.val_;
-  else
-    A.val_ = Field<T>::modulus - (right.val_ - left.val_);
+  A.val_ = math::subNorm(left.val_, right.val_, Field<T>::modulus);
   return A;
 }
 
@@ -157,11 +148,8 @@ __forceinline Field<T> operator-(const Field<T>& left, const Field<T>& right) {
 template <>
 __forceinline Field<uint64_t> operator*(const Field<uint64_t>& left,
                                         const Field<uint64_t>& right) {
-  uint128_t q = left.val_;
-  // result = ((uint128_t) x * y) >> 64;
-  q *= right.val_;
   Field<uint64_t> v;
-  v.val_ = q % Field<uint64_t>::modulus;
+  v.val_ = Field<uint64_t>::fastMod_.mul(left.val_, right.val_);
   return v;
 }
 #endif  // __LP64__
@@ -169,47 +157,38 @@ __forceinline Field<uint64_t> operator*(const Field<uint64_t>& left,
 template <>
 __forceinline Field<uint32_t> operator*(const Field<uint32_t>& left,
                                         const Field<uint32_t>& right) {
-  uint64_t q = left.val_;
-  // result = ((uint128_t) x * y) >> 64;
-  q *= right.val_;
   Field<uint32_t> v;
-  v.val_ = static_cast<uint32_t>(q % Field<uint32_t>::modulus);
+  v.val_ = Field<uint32_t>::fastMod_.mul(left.val_, right.val_);
   return v;
 }
 //*****************************************************************************
 template <typename T>
 __forceinline Field<T> Field<T>::operator-() const {
   Field<T> v;
-  v.val_ = val_ ? (modulus - val_) : 0;
+  const ubase_type m = modulus;
+  v.val_ = val_ ? (m - val_) : 0;
   return v;
 }
 //*****************************************************************************
 template <>
 __forceinline Field<uint32_t>& Field<uint32_t>::operator*=(
     const Field<uint32_t>& right) {
-  uint64_t q = val_;
-  q *= right.val_;
-  val_ = q % Field<uint32_t>::modulus;
+  val_ = Field<uint32_t>::fastMod_.mul(val_, right.val_);
   return *this;
 }
 
-//#ifdef __LP64__
+#ifdef __LP64__
 template <>
 __forceinline Field<uint64_t>& Field<uint64_t>::operator*=(
     const Field<uint64_t>& right) {
-  uint128_t q = val_;
-  q *= right.val_;
-  val_ = q % Field<uint64_t>::modulus;
+  val_ = Field<uint64_t>::fastMod_.mul(val_, right.val_);
   return *this;
 }
-//#endif
+#endif
 //*****************************************************************************
 template <typename T>
 __forceinline Field<T>& Field<T>::operator-=(const Field<T>& right) {
-  if (val_ >= right.val_)
-    val_ -= right.val_;
-  else
-    val_ = modulus - (right.val_ - val_);
+  val_ = math::subNorm(val_, right.val_, modulus);
   return *this;
 }
 //*****************************************************************************
@@ -240,31 +219,19 @@ __forceinline Field<T>& Field<T>::invertableRandom() {
 template <typename T>
 __forceinline void Field<T>::add(Field<T>* dest, const Field<T>& src1,
                                  const Field<T>& src2) {
-  dest->val_ = modulus - src1.val_;
-  if (dest->val_ > src2.val_) {
-    dest->val_ -= src2.val_;
-    dest->val_ = modulus - dest->val_;
-  } else {
-    dest->val_ = src2.val_ - dest->val_;
-  }
+  dest->val_ = math::addNorm(src1.val_, src2.val_, modulus);
 }
 //*****************************************************************************
 template <typename T>
 __forceinline void Field<T>::subtract(Field<T>* dest, const Field<T>& src1,
                                       const Field<T>& src2) {
-  if (src1.val_ >= src2.val_)
-    dest->val_ = src1.val_ - src2.val_;
-  else
-    dest->val_ = modulus - (src2.val_ - src1.val_);
+  dest->val_ = math::subNorm(src1.val_, src2.val_, modulus);
 }
 //*****************************************************************************
 template <typename T>
 __forceinline void Field<T>::neg(Field<T>* dest, const Field<T>& src) {
-  if (src.val_) {
-    dest->val_ = modulus - src.val_;
-  } else {
-    dest->val_ = 0;
-  }
+  const ubase_type m = modulus;
+  dest->val_ = src.val_ ? (m - src.val_) : 0;
 }
 //*****************************************************************************
 #ifdef __LP64__
@@ -272,20 +239,14 @@ template <>
 __forceinline void Field<uint64_t>::multiply(Field<uint64_t>* dest,
                                              const Field<uint64_t>& src1,
                                              const Field<uint64_t>& src2) {
-  uint128_t q = src1.val_;
-  BOOST_STATIC_ASSERT(sizeof(q) >= (sizeof(src1.val_) << 1));
-  q *= src2.val_;
-  dest->val_ = q % modulus;
+  dest->val_ = fastMod_.mul(src1.val_, src2.val_);
 }
 #endif
 template <>
 __forceinline void Field<uint32_t>::multiply(Field<uint32_t>* dest,
                                              const Field<uint32_t>& src1,
                                              const Field<uint32_t>& src2) {
-  uint64_t q = src1.val_;
-  BOOST_STATIC_ASSERT(sizeof(q) >= (sizeof(src1.val_) << 1));
-  q *= src2.val_;
-  dest->val_ = q % modulus;
+  dest->val_ = fastMod_.mul(src1.val_, src2.val_);
 }
 //*****************************************************************************
 template <typename T>
@@ -321,76 +282,26 @@ __forceinline Field<T> Field<T>::getPow(unsigned int p) const {
 //*****************************************************************************
 template <>
 __forceinline Field<uint32_t>& Field<uint32_t>::sqr() {
-  uint64_t q = val_;
-  BOOST_STATIC_ASSERT(sizeof(q) >= (sizeof(val_) << 1));
-  q *= val_;
-  val_ = q % modulus;
+  val_ = fastMod_.mul(val_, val_);
   return *this;
 }
 #ifdef __LP64__
 template <>
 __forceinline Field<uint64_t>& Field<uint64_t>::sqr() {
-  uint128_t q = val_;
-  BOOST_STATIC_ASSERT(sizeof(q) >= (sizeof(val_) << 1));
-  q *= val_;
-  val_ = q % modulus;
+  val_ = fastMod_.mul(val_, val_);
   return *this;
 }
 #endif
 //*****************************************************************************
 template <>
 __forceinline Field<uint32_t>& Field<uint32_t>::invert() {
-  // val = 1/val;
-  uint32_t c = modulus;
-  uint32_t d = val_;
-  // int c1 = 1, d1 = 0;
-  int32_t c2 = 0, d2 = 1;
-  uint32_t q, r;
-  // int r1;
-  int32_t r2;
-  while (d) {
-    q = c / d;
-    r = c % d;
-    // r1 = c1 - q*d1;
-    r2 = c2 - q * d2;
-    c = d;  // c1 = d1;
-    c2 = d2;
-    d = r;  // d1 = r1;
-    d2 = r2;
-  }
-  if (c2 < 0)
-    val_ = modulus + c2;
-  else
-    val_ = c2;
-  //*this = Domain(c2) * (*this);
+  val_ = ModOp<uint32_t>::inv_unsigned(val_, modulus);
   return *this;
 }
 
 template <>
 __forceinline Field<uint64_t>& Field<uint64_t>::invert() {
-  // val = 1/val;
-  uint64_t c = modulus;
-  uint64_t d = val_;
-  // int c1 = 1, d1 = 0;
-  int64_t c2 = 0, d2 = 1;
-  uint64_t q, r;
-  // int r1;
-  int64_t r2;
-  while (d) {
-    q = c / d;
-    r = c % d;
-    // r1 = c1 - q*d1;
-    r2 = c2 - q * d2;
-    c = d;  // c1 = d1;
-    c2 = d2;
-    d = r;  // d1 = r1;
-    d2 = r2;
-  }
-  if (c2 < 0)
-    val_ = modulus + c2;
-  else
-    val_ = c2;
-  //*this = Domain(c2) * (*this);
+  val_ = ModOp<uint64_t>::inv_unsigned(val_, modulus);
   return *this;
 }
 
@@ -479,6 +390,9 @@ template <typename T>
 typename Field<T>::ubase_type Field<T>::pos = 0;
 
 template <typename T>
+math::FastMod<typename Field<T>::ubase_type> Field<T>::fastMod_;
+
+template <typename T>
 boost::scoped_array<Field<T> > Field<T>::primRoots;
 template <typename T>
 boost::scoped_array<Field<T> > Field<T>::primRootInvs;
@@ -487,6 +401,7 @@ template <typename T>
 void Field<T>::reset() {
   Field<T>::modulus = 0;
   Field<T>::pos = 0;
+  Field<T>::fastMod_ = math::FastMod<typename Field<T>::ubase_type>();
   Field<T>::primRoots.reset();
   Field<T>::primRootInvs.reset();
 }
@@ -497,6 +412,8 @@ void Field<T>::setPrime(typename Field<T>::ubase_type mod) {
   (mod).msg("Passed in value is not a prime");
   Field<T>::modulus = mod;
   Field<T>::pos = modulus >> 1;
+  Field<T>::fastMod_ =
+      math::FastMod<typename Field<T>::ubase_type>::fromModulus(mod);
   //*(const_cast<base_type*>(&modulus)) = mod;
   ubase_type const fourierOrder = getFourierOrder<Field<T> >();
   ASSERT1(fourierOrder > 15)

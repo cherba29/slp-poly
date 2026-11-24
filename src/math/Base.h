@@ -22,9 +22,13 @@ typedef unsigned __int64 uint64_t;
 typedef __int128 int128_t;
 typedef unsigned __int128 u_int128_t;
 #endif
-#else  // g++
+#else  // g++ / clang
 #include <stdint.h>
+#if defined(__GNUC__) || defined(__clang__)
+#define __forceinline __attribute__((always_inline)) inline
+#else
 #define __forceinline __inline__
+#endif
 typedef int int32_t __attribute__((__mode__(__SI__)));
 typedef unsigned int uint32_t __attribute__((__mode__(__SI__)));
 typedef int int64_t __attribute__((__mode__(__DI__)));

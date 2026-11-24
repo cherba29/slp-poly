@@ -35,17 +35,216 @@ struct UIntTypeInfo<uint64_t> {
 };
 
 template <typename UIntType>
+struct FastMod;
+
+template <>
+struct FastMod<uint32_t> {
+  uint32_t m;
+  uint64_t mu;
+
+  constexpr FastMod() : m(0), mu(0) {}
+  constexpr FastMod(uint32_t mod, uint64_t inv) : m(mod), mu(inv) {}
+
+  static constexpr FastMod fromModulus(uint32_t mod) {
+    return FastMod(mod, (mod >= 2u) ? ((~static_cast<uint64_t>(0)) / mod) : 0u);
+  }
+
+  __forceinline uint32_t mul(uint32_t a, uint32_t b) const {
+    const uint64_t p = static_cast<uint64_t>(a) * b;
+#ifdef __LP64__
+    const uint64_t q =
+        static_cast<uint64_t>((static_cast<uint128_t>(p) * mu) >> 64);
+    const uint64_t r = p - q * m;
+    const uint64_t r2 = r - m;
+    return static_cast<uint32_t>((r >= m) ? r2 : r);
+#else
+    return static_cast<uint32_t>(p % m);
+#endif
+  }
+};
+
+#ifdef __LP64__
+template <>
+struct FastMod<uint64_t> {
+  uint64_t d;          // Normalized modulus: m << shift (MSB == 1)
+  uint64_t v;          // Reciprocal: floor((2^128 - 1) / d) - 2^64
+  unsigned int shift;  // clz(m), in [0, 62]
+
+  constexpr FastMod() : d(0), v(0), shift(0) {}
+  constexpr FastMod(uint64_t normD, uint64_t recip, unsigned int sh)
+      : d(normD), v(recip), shift(sh) {}
+
+  static constexpr FastMod fromModulus(uint64_t mod) {
+    if (mod < 2u) {
+      return FastMod();
+    }
+    const unsigned int sh = static_cast<unsigned int>(__builtin_clzll(mod));
+    const uint64_t normD = mod << sh;
+    const uint128_t num =
+        (~static_cast<uint128_t>(0)) - (static_cast<uint128_t>(normD) << 64);
+    const uint64_t recip = static_cast<uint64_t>(num / normD);
+    return FastMod(normD, recip, sh);
+  }
+
+  /**
+   * @brief Branchless Möller-Granlund (2011) Algorithm 4 remainder of
+   *        (u1 * 2^64 + u0) mod d, given u1 < d and 2^63 <= d < 2^64.
+   */
+  static __forceinline uint64_t reduceNormalized(uint64_t u1, uint64_t u0,
+                                                 uint64_t normD,
+                                                 uint64_t recip) {
+    const uint128_t u = (static_cast<uint128_t>(u1) << 64) | u0;
+    const uint128_t q = static_cast<uint128_t>(u1) * recip + u;
+    const uint64_t q1 = static_cast<uint64_t>(q >> 64) + 1;
+    const uint64_t q0 = static_cast<uint64_t>(q);
+    uint64_t r = u0 - q1 * normD;
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+    uint64_t tmp;
+    __asm__("leaq (%[r], %[d]), %[tmp]\n\t"
+            "cmpq %[q0], %[r]\n\t"
+            "cmovaq %[tmp], %[r]\n\t"
+            "movq %[r], %[tmp]\n\t"
+            "subq %[d], %[tmp]\n\t"
+            "cmovaeq %[tmp], %[r]"
+            : [r] "+&r"(r), [tmp] "=&r"(tmp)
+            : [d] "r"(normD), [q0] "r"(q0)
+            : "cc");
+#else
+    if (r > q0) r += normD;
+    if (r >= normD) r -= normD;
+#endif
+    return r;
+  }
+
+  __forceinline uint64_t mul(uint64_t a, uint64_t b) const {
+    const unsigned int s = shift & 63u;
+    const uint128_t prod = (static_cast<uint128_t>(a) * b) << s;
+    const uint64_t u1 = static_cast<uint64_t>(prod >> 64);
+    const uint64_t u0 = static_cast<uint64_t>(prod);
+    return reduceNormalized(u1, u0, d, v) >> s;
+  }
+};
+#endif  // __LP64__
+
+template <typename UIntType, UIntType MOD>
+__forceinline UIntType mulConst(UIntType a, UIntType b) {
+  constexpr FastMod<UIntType> fm = FastMod<UIntType>::fromModulus(MOD);
+#ifdef __LP64__
+  if constexpr (sizeof(UIntType) == 8) {
+    uint128_t prod = static_cast<uint128_t>(a) * b;
+    if constexpr (fm.shift != 0u) {
+      prod <<= fm.shift;
+    }
+    const uint64_t u1 = static_cast<uint64_t>(prod >> 64);
+    const uint64_t u0 = static_cast<uint64_t>(prod);
+    const uint64_t r = FastMod<uint64_t>::reduceNormalized(u1, u0, fm.d, fm.v);
+    if constexpr (fm.shift != 0u) {
+      return r >> fm.shift;
+    }
+    return r;
+  } else {
+    return fm.mul(a, b);
+  }
+#else
+  return fm.mul(a, b);
+#endif
+}
+
+/**
+ * @brief Branchless modular addition for normalized inputs 0 <= l, r < m.
+ */
+__forceinline uint32_t addNorm(uint32_t l, uint32_t r, uint32_t m) {
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+  uint32_t res = l;
+  uint32_t tmp;
+  __asm__("leal (%[r], %[b]), %[tmp]\n\t"
+          "subl %[m], %[r]\n\t"
+          "addl %[b], %[r]\n\t"
+          "cmovncl %[tmp], %[r]"
+          : [r] "+&r"(res), [tmp] "=&r"(tmp)
+          : [b] "r"(r), [m] "r"(m)
+          : "cc");
+  return res;
+#else
+  const uint64_t s = static_cast<uint64_t>(l) + r;
+  const uint64_t d = s - m;
+  return static_cast<uint32_t>((s >= m) ? d : s);
+#endif
+}
+
+__forceinline uint64_t addNorm(uint64_t l, uint64_t r, uint64_t m) {
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+  uint64_t res = l;
+  uint64_t tmp;
+  __asm__("leaq (%[r], %[b]), %[tmp]\n\t"
+          "subq %[m], %[r]\n\t"
+          "addq %[b], %[r]\n\t"
+          "cmovncq %[tmp], %[r]"
+          : [r] "+&r"(res), [tmp] "=&r"(tmp)
+          : [b] "r"(r), [m] "r"(m)
+          : "cc");
+  return res;
+#else
+  const uint64_t s = (l - m) + r;
+  return (s < r) ? s : (s + m);
+#endif
+}
+
+/**
+ * @brief Branchless modular subtraction for normalized inputs 0 <= l, r < m.
+ */
+__forceinline uint32_t subNorm(uint32_t l, uint32_t r, uint32_t m) {
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+  uint32_t res = l;
+  uint32_t tmp;
+  __asm__("subl %[b], %[r]\n\t"
+          "leal (%[r], %[m]), %[tmp]\n\t"
+          "cmovcl %[tmp], %[r]"
+          : [r] "+&r"(res), [tmp] "=&r"(tmp)
+          : [b] "r"(r), [m] "r"(m)
+          : "cc");
+  return res;
+#else
+  const uint32_t d = l - r;
+  return (l < r) ? (d + m) : d;
+#endif
+}
+
+__forceinline uint64_t subNorm(uint64_t l, uint64_t r, uint64_t m) {
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+  uint64_t res = l;
+  uint64_t tmp;
+  __asm__("subq %[b], %[r]\n\t"
+          "leaq (%[r], %[m]), %[tmp]\n\t"
+          "cmovcq %[tmp], %[r]"
+          : [r] "+&r"(res), [tmp] "=&r"(tmp)
+          : [b] "r"(r), [m] "r"(m)
+          : "cc");
+  return res;
+#else
+  const uint64_t d = l - r;
+  return (l < r) ? (d + m) : d;
+#endif
+}
+
+template <typename UIntType>
 struct ModOp {
   /**
    * @brief Assuming l < m and r < m
    */
   static __forceinline UIntType add(UIntType l, UIntType r, UIntType m) {
-    UIntType val = m - l;
-    return (val > r) ? m - (val - r) : r - val;
+    return addNorm(l, r, m);
   }
 
   /**
-   * @brief Assuming l < m and r < m
+   * @brief Branchless subtraction assuming normalized 0 <= l < m and 0 <= r < m
+   */
+  static __forceinline UIntType sub_norm(UIntType l, UIntType r, UIntType m) {
+    return subNorm(l, r, m);
+  }
+
+  /**
+   * @brief Subtraction supporting unreduced inputs (l or r may exceed m)
    */
   static __forceinline UIntType sub(UIntType l, UIntType r, UIntType m) {
     if (l >= r) {
@@ -54,7 +253,29 @@ struct ModOp {
     UIntType diff = (r - l);
     if (diff <= m) return m - diff;
     return m - (diff % m);
-    // return (l >= r)? l - r : m - (r - l);
+  }
+
+  /**
+   * @brief Unsigned Extended Euclidean inverse modulo m (0 < a < m, gcd(a,m)=1)
+   *        Avoids signed overflow UB when m > 2^(W-1).
+   */
+  static __forceinline UIntType inv_unsigned(UIntType a, UIntType m) {
+    UIntType c = m;
+    UIntType d = a;
+    UIntType c2 = 0;
+    UIntType d2 = 1;
+    bool odd = false;
+    while (d) {
+      const UIntType q = c / d;
+      const UIntType r = c % d;
+      const UIntType r2 = c2 + q * d2;  // Always in [0, m]
+      c = d;
+      c2 = d2;
+      d = r;
+      d2 = r2;
+      odd = !odd;
+    }
+    return odd ? c2 : (m - c2);
   }
 
   static __forceinline bool eq(UIntType l, UIntType r, UIntType m) {

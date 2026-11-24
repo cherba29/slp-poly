@@ -22,35 +22,27 @@ namespace math::field {
 template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD>::Field_uint(
     typename Field_uint<UIntType, MOD>::sbase_type v) {
-  val_ = (v < 0) ? (MOD - ((-v) % MOD)) : v % MOD;
+  setTo(v);
 }
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::setTo(
     typename Field_uint<UIntType, MOD>::sbase_type v) {
   if (v < 0) {
-    if (static_cast<uint64_t>(-v) < MOD)
-      val_ = MOD + v;
-    else
-      val_ = MOD - (v + MOD);
+    const ubase_type neg =
+        static_cast<ubase_type>(0) - static_cast<ubase_type>(v);
+    const ubase_type rem = (neg < MOD) ? neg : (neg % MOD);
+    val_ = (rem == 0) ? 0 : (MOD - rem);
   } else {
-    if (static_cast<uint64_t>(v) < MOD)
-      val_ = v;
-    else
-      val_ = v - MOD;
+    const ubase_type uv = static_cast<ubase_type>(v);
+    val_ = (uv < MOD) ? uv : (uv % MOD);
   }
 }
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD>& Field_uint<UIntType, MOD>::operator+=(
     const Field_uint<UIntType, MOD>& right) {
-  val_ = MOD - val_;  // negate
-  if (val_ > right.val_) {
-    val_ -= right.val_;
-    val_ = MOD - val_;  // negate
-  } else {
-    val_ = right.val_ - val_;
-  }
+  val_ = math::addNorm(val_, right.val_, MOD);
   return *this;
 }
 //*****************************************************************************
@@ -58,13 +50,7 @@ template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD> Field_uint<UIntType, MOD>::operator+(
     const Field_uint<UIntType, MOD>& right) const {
   Field_uint<UIntType, MOD> A;
-  A.val_ = MOD - val_;
-  if (A.val_ > right.val_) {
-    A.val_ -= right.val_;
-    A.val_ = MOD - A.val_;
-  } else {
-    A.val_ = right.val_ - A.val_;
-  }
+  A.val_ = math::addNorm(val_, right.val_, MOD);
   return A;
 }
 //*****************************************************************************
@@ -72,20 +58,15 @@ template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD> Field_uint<UIntType, MOD>::operator-(
     const Field_uint<UIntType, MOD>& right) const {
   Field_uint<UIntType, MOD> A;
-  if (val_ >= right.val_)
-    A.val_ = val_ - right.val_;
-  else
-    A.val_ = MOD - (right.val_ - val_);
+  A.val_ = math::subNorm(val_, right.val_, MOD);
   return A;
 }
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD> Field_uint<UIntType, MOD>::operator*(
     const Field_uint<UIntType, MOD>& right) const {
-  typename TypeInfo<UIntType>::unsigned2x_type q = val_;
-  q *= right.val_;
   Field_uint<UIntType, MOD> r;
-  r.val_ = q % MOD;
+  r.val_ = math::mulConst<UIntType, MOD>(val_, right.val_);
   return r;
 }
 //*****************************************************************************
@@ -143,10 +124,7 @@ __forceinline Field_uint<UIntType, MOD> Field_uint<UIntType, MOD>::operator-()
 template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD>& Field_uint<UIntType, MOD>::operator-=(
     const Field_uint<UIntType, MOD>& right) {
-  if (val_ >= right.val_)
-    val_ -= right.val_;
-  else
-    val_ = MOD - (right.val_ - val_);
+  val_ = math::subNorm(val_, right.val_, MOD);
   return *this;
 }
 
@@ -154,9 +132,7 @@ __forceinline Field_uint<UIntType, MOD>& Field_uint<UIntType, MOD>::operator-=(
 template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD>& Field_uint<UIntType, MOD>::operator*=(
     const Field_uint<UIntType, MOD>& m) {
-  typename TypeInfo<UIntType>::unsigned2x_type q = val_;
-  q *= m.val_;
-  val_ = q % MOD;
+  val_ = math::mulConst<UIntType, MOD>(val_, m.val_);
   return *this;
 }
 //*****************************************************************************
@@ -188,31 +164,14 @@ __forceinline Field_uint<UIntType, MOD> Field_uint<UIntType, MOD>::getPow(
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD>& Field_uint<UIntType, MOD>::sqr() {
-  typename TypeInfo<UIntType>::unsigned2x_type q = val_;
-  q *= val_;
-  val_ = q % MOD;
+  val_ = math::mulConst<UIntType, MOD>(val_, val_);
   return *this;
 }
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
 __forceinline Field_uint<UIntType, MOD>& Field_uint<UIntType, MOD>::invert() {
   ASSERT0(val_ != 0).msg("Can't invert zero element");
-  ubase_type c = MOD;
-  ubase_type d = val_;
-  sbase_type c2 = 0;
-  sbase_type d2 = 1;
-  ubase_type q, r;
-  sbase_type r2;
-  while (d) {
-    q = c / d;
-    r = c % d;
-    r2 = c2 - q * d2;
-    c = d;
-    c2 = d2;
-    d = r;
-    d2 = r2;
-  }
-  val_ = (c2 < 0) ? (MOD + c2) : c2;
+  val_ = ModOp<UIntType>::inv_unsigned(val_, MOD);
 
   ASSERT1(val_ != 0).msg("Inversion resulted in zero");
   return *this;
@@ -253,10 +212,7 @@ template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::multiply(
     Field_uint<UIntType, MOD>* dest, const Field_uint<UIntType, MOD>& src1,
     const Field_uint<UIntType, MOD>& src2) {
-  typename TypeInfo<UIntType>::unsigned2x_type q = src1.val_;
-  BOOST_STATIC_ASSERT(sizeof(q) >= (sizeof(src1.val_) << 1));
-  q *= src2.val_;
-  dest->val_ = q % MOD;
+  dest->val_ = math::mulConst<UIntType, MOD>(src1.val_, src2.val_);
 }
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
@@ -265,9 +221,7 @@ __forceinline void Field_uint<UIntType, MOD>::multiply(
     const Field_uint<UIntType, MOD>* src2, int n) {
   Field_uint<UIntType, MOD>* last = dest + n;
   for (; dest != last; ++dest, ++src1, ++src2) {
-    typename TypeInfo<UIntType>::unsigned2x_type q = src1->val_;
-    q *= src2->val_;
-    dest->val_ = q % MOD;
+    dest->val_ = math::mulConst<UIntType, MOD>(src1->val_, src2->val_);
   }
 }
 
@@ -278,9 +232,7 @@ __forceinline void Field_uint<UIntType, MOD>::multiply(
     const Field_uint<UIntType, MOD>& src2, int n) {
   Field_uint<UIntType, MOD>* last = dest + n;
   for (; dest != last; ++dest, ++src1) {
-    typename TypeInfo<UIntType>::unsigned2x_type q = src1->val_;
-    q *= src2.val_;
-    dest->val_ = q % MOD;
+    dest->val_ = math::mulConst<UIntType, MOD>(src1->val_, src2.val_);
   }
 }
 //*****************************************************************************
@@ -290,9 +242,7 @@ __forceinline void Field_uint<UIntType, MOD>::multiply(
     int n) {
   Field_uint<UIntType, MOD>* last = dest + n;
   for (; dest != last; ++dest, ++src1) {
-    typename TypeInfo<UIntType>::unsigned2x_type q = dest->val_;
-    q *= src1->val_;
-    dest->val_ = q % MOD;
+    dest->val_ = math::mulConst<UIntType, MOD>(dest->val_, src1->val_);
   }
 }
 
@@ -301,13 +251,7 @@ template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::add(
     Field_uint<UIntType, MOD>* dest, const Field_uint<UIntType, MOD>& src1,
     const Field_uint<UIntType, MOD>& src2) {
-  dest->val_ = MOD - src1.val_;
-  if (dest->val_ > src2.val_) {
-    dest->val_ -= src2.val_;
-    dest->val_ = MOD - dest->val_;
-  } else {
-    dest->val_ = src2.val_ - dest->val_;
-  }
+  dest->val_ = math::addNorm(src1.val_, src2.val_, MOD);
 }
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
@@ -316,13 +260,7 @@ __forceinline void Field_uint<UIntType, MOD>::add(
     const Field_uint<UIntType, MOD>* src2, int n) {
   Field_uint<UIntType, MOD>* last = dest + n;
   for (; dest != last; ++dest, ++src1, ++src2) {
-    dest->val_ = MOD - src1->val_;
-    if (dest->val_ > src2->val_) {
-      dest->val_ -= src2->val_;
-      dest->val_ = MOD - dest->val_;
-    } else {
-      dest->val_ = src2->val_ - dest->val_;
-    }
+    dest->val_ = math::addNorm(src1->val_, src2->val_, MOD);
   }
 }
 //*****************************************************************************
@@ -332,13 +270,7 @@ __forceinline void Field_uint<UIntType, MOD>::add(
     const Field_uint<UIntType, MOD>& src2, int n) {
   Field_uint<UIntType, MOD>* last = dest + n;
   for (; dest != last; ++dest, ++src1) {
-    dest->val_ = MOD - src1->val_;
-    if (dest->val_ > src2.val_) {
-      dest->val_ -= src2.val_;
-      dest->val_ = MOD - dest->val_;
-    } else {
-      dest->val_ = src2.val_ - dest->val_;
-    }
+    dest->val_ = math::addNorm(src1->val_, src2.val_, MOD);
   }
 }
 //*****************************************************************************
@@ -363,11 +295,7 @@ template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::subtract(Field_uint* dest,
                                                        const Field_uint& src1,
                                                        const Field_uint& src2) {
-  if (src1.val_ >= src2.val_) {
-    dest->val_ = src1.val_ - src2.val_;
-  } else {
-    dest->val_ = MOD - (src2.val_ - src1.val_);
-  }
+  dest->val_ = math::subNorm(src1.val_, src2.val_, MOD);
 }
 //*****************************************************************************
 // template <typename UIntType, UIntType MOD> __forceinline

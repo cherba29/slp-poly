@@ -2,6 +2,7 @@
 #define INTERP_MATH_FIELD_H
 
 #include "math/Base.h"
+#include "math/util/modular-x86.h"
 
 #include <boost/scoped_array.hpp>
 
@@ -171,6 +172,7 @@ class Field {
  private:
   static /* const */ ubase_type pos;
   static /* const */ ubase_type modulus;
+  static math::FastMod<ubase_type> fastMod_;
   static boost::scoped_array<Field> primRoots;
   static boost::scoped_array<Field> primRootInvs;
   ubase_type val_;

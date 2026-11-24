@@ -111,4 +111,52 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(multi_mod_test, U, UIntTypes) {
   BOOST_CHECK_EQUAL(buf[1], '\0');
 }
 
+BOOST_AUTO_TEST_CASE_TEMPLATE(fast_mod_and_branchless_ops_test, U, UIntTypes) {
+  const U moduli[] = {
+      static_cast<U>(2),
+      static_cast<U>(5),
+      static_cast<U>(65537),
+      math::Prime<U>::A,
+      math::Prime<U>::B,
+      math::Prime<U>::C,
+  };
+  for (U m : moduli) {
+    const math::FastMod<U> fm = math::FastMod<U>::fromModulus(m);
+    const U edges[] = {
+        static_cast<U>(0),
+        static_cast<U>(1),
+        static_cast<U>(m / 2),
+        static_cast<U>(m - 1),
+        static_cast<U>(m >= 3 ? m - 2 : 0),
+    };
+    for (U a : edges) {
+      for (U b : edges) {
+        const U expectedMul = math::ModOp<U>::mul(a, b, m);
+        BOOST_CHECK_EQUAL(fm.mul(a, b), expectedMul);
+
+        // Verify addNorm and subNorm are inverses and stay in [0, m).
+        const U sum = math::addNorm(a, b, m);
+        BOOST_CHECK_LT(sum, m);
+        BOOST_CHECK_EQUAL(math::subNorm(sum, b, m), a);
+        BOOST_CHECK_EQUAL(math::subNorm(sum, a, m), b);
+      }
+      if (a != 0 && m > 2) {
+        const U inv = math::ModOp<U>::inv_unsigned(a, m);
+        BOOST_CHECK_LT(inv, m);
+        BOOST_CHECK_EQUAL(fm.mul(a, inv), static_cast<U>(1));
+      }
+    }
+  }
+
+  // Verify compile-time mulConst against ModOp::mul for Prime<U>::A.
+  const U pA = math::Prime<U>::A;
+  const U testVals[] = {0, 1, 2, pA / 2, pA - 2, pA - 1};
+  for (U a : testVals) {
+    for (U b : testVals) {
+      BOOST_CHECK_EQUAL((math::mulConst<U, math::Prime<U>::A>(a, b)),
+                        math::ModOp<U>::mul(a, b, pA));
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

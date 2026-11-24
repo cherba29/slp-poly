@@ -195,6 +195,25 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(invert, F, math::FieldTypes) {
   x = y;
   y.invert();
   BOOST_CHECK_MESSAGE(x * y == F(1), "is x*y==1 with x=" << x << " y=" << y);
+
+  // Stress test inversion across many random elements (including high-MSB
+  // primes where signed Bezout coefficients could overflow).
+  for (int i = 0; i < 100; ++i) {
+    x.invertableRandom();
+    y = x.getInverse();
+    BOOST_CHECK_EQUAL(x * y, F(1));
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_dynamic_field64_large_constructor) {
+  math::field::Field<uint64_t>::setPrime(math::Prime<uint64_t>::A);
+  const int64_t bigPos = (static_cast<int64_t>(1) << 40) + 12345;
+  math::field::Field<uint64_t> a(bigPos);
+  math::field::Field<uint64_t> b(-bigPos);
+  BOOST_CHECK((a + b).template is<0>());
+  BOOST_CHECK_EQUAL(a - a, math::field::Field<uint64_t>(0));
+  BOOST_CHECK_EQUAL(a * a.getInverse(), math::field::Field<uint64_t>(1));
+  math::field::Field<uint64_t>::reset();
 }
 //=============================================================================
 BOOST_AUTO_TEST_CASE_TEMPLATE(sqr, F, math::FieldTypes) {
