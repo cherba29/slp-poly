@@ -15,7 +15,6 @@ cc_library(
         "//complexity:tracker",
         "//math:base",
         "//util:log",
-        "@boost//:timer",
     ],
 )
 

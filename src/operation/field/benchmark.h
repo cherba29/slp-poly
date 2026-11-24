@@ -15,7 +15,7 @@
 #define LOG_MODULE ::logging::LogModuleEnum::OPERATION
 #include "util/log.h"
 
-#include <boost/timer/timer.hpp>
+#include <chrono>
 
 namespace operation {
 namespace field {
@@ -34,7 +34,7 @@ class Add {
     F test4;
 
     uint64_t count = static_cast<uint64_t>(size) >> 4;
-    boost::timer::cpu_timer tm;
+    const auto start = std::chrono::steady_clock::now();
 
     for (uint64_t i = 0; i < count; i++) {
       test3 = test1 + test2;
@@ -55,7 +55,9 @@ class Add {
       test2 = test1 + test4;
     }
 
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 
@@ -73,7 +75,7 @@ class Subtract {
     F test4;
 
     uint64_t count = static_cast<uint64_t>(size) >> 4;
-    boost::timer::cpu_timer tm;
+    const auto start = std::chrono::steady_clock::now();
     for (uint64_t i = 0; i < count; ++i) {
       test3 = test1 - test2;
       test4 = test2 - test3;
@@ -93,7 +95,9 @@ class Subtract {
       test2 = test1 - test4;
     }
 
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 
@@ -112,7 +116,7 @@ class Multiply {
     F test4;
 
     uint64_t count = static_cast<uint64_t>(size) >> 5;
-    boost::timer::cpu_timer tm;
+    const auto start = std::chrono::steady_clock::now();
 
     for (uint64_t i = 0; i < count; i++) {
       test3 = test2 * test1;
@@ -149,7 +153,9 @@ class Multiply {
       test1 = test2 * test4;
     }
 
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 
@@ -167,8 +173,7 @@ class Divide {
     F test4;
 
     uint64_t count = static_cast<uint64_t>(size) >> 4;
-    boost::timer::cpu_timer tm;
-    tm.start();
+    const auto start = std::chrono::steady_clock::now();
 
     for (uint64_t i = 0; i < count; i++) {
       test2 /= test1;
@@ -189,7 +194,9 @@ class Divide {
       test1 /= test2;
     }
 
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 
@@ -207,8 +214,7 @@ class Inverse {
     F test4;
 
     uint64_t count = static_cast<uint64_t>(size) >> 4;
-    boost::timer::cpu_timer tm;
-    tm.start();
+    const auto start = std::chrono::steady_clock::now();
 
     for (uint64_t i = 0; i < count; i++) {
       test1.invert();
@@ -229,7 +235,9 @@ class Inverse {
       test2.invert();
     }
 
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 
@@ -247,8 +255,7 @@ class Power {
     F test4;
 
     unsigned int count = static_cast<uint64_t>(size) >> 4;
-    boost::timer::cpu_timer tm;
-    tm.start();
+    const auto start = std::chrono::steady_clock::now();
 
     for (uint64_t i = 0; i < count; i++) {
       test1.powerBy(1 << (4 - 1));
@@ -269,7 +276,9 @@ class Power {
       test2.powerBy(1 << (16 - 1));
     }
 
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 

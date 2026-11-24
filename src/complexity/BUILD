@@ -43,6 +43,7 @@ cc_library(
     deps = [
         ":tracker",
         "//math:base",
+        "//math/numeric:svd",
         "//util:log",
         "@boost//:function",
         "@boost//:smart_ptr",
@@ -65,7 +66,6 @@ cc_library(
         ":estimator",
         ":tracker",
         "//util:log",
-        "@boost//:timer",
     ],
 )
 

@@ -7,7 +7,7 @@
 #include "math/vandermonde/QuadSolver.h"
 
 #include <boost/scoped_array.hpp>
-#include <boost/timer/timer.hpp>
+#include <chrono>
 
 #ifdef max
 #undef max
@@ -36,11 +36,12 @@ class QuadSetup {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    boost::timer::cpu_timer tm;
-    tm.start();
+    const auto start = std::chrono::steady_clock::now();
     math::vandermonde::QuadSolver<F> testVand(sz, testEntries.get());
     // testVand.solveTranspose(testEntries.get(), result.get());
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 
@@ -64,12 +65,13 @@ class QuadSolve {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    boost::timer::cpu_timer tm;
     math::vandermonde::QuadSolver<F> testVand(sz, testEntries.get());
-    tm.start();
+    const auto start = std::chrono::steady_clock::now();
     testVand.solveTranspose(testEntries.get(), result.get());
 
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 
@@ -93,11 +95,12 @@ class FFTSetup {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    boost::timer::cpu_timer tm;
-    tm.start();
+    const auto start = std::chrono::steady_clock::now();
     math::vandermonde::FFTSolver<F> testVand(sz, testEntries.get());
     // testVand.solveTranspose(testEntries.get(), result.get());
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 
@@ -121,12 +124,13 @@ class FFTSolve {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    boost::timer::cpu_timer tm;
     math::vandermonde::FFTSolver<F> testVand(sz, testEntries.get());
-    tm.start();
+    const auto start = std::chrono::steady_clock::now();
     testVand.solveTranspose(testEntries.get(), result.get());
 
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<long double>(
+               std::chrono::steady_clock::now() - start)
+        .count();
   }
 };
 

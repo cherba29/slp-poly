@@ -24,7 +24,7 @@
 
 #include <boost/function.hpp>
 #include <boost/shared_ptr.hpp>
-#include <boost/timer/timer.hpp>
+#include <chrono>
 
 #define LOG_MODULE ::logging::LogModuleEnum::COMPLEXITY
 
@@ -84,7 +84,8 @@ class Perf {
 
   static double predicted(const std::string& alg, double size, int nTimes);
 
-  static void exercise(const std::string& alg, TestFunction f, double maxTime);
+  static void exercise(const std::string& alg, TestFunction f, double maxTime,
+                       unsigned int precisionDigits = 3);
 
   /**
    * @brief Return true if this enum is set to some valid value.
@@ -97,7 +98,7 @@ class Perf {
   boost::shared_ptr<TrackWithEqn> tracker_;
   double size_;
   int nTimes_;
-  boost::timer::cpu_timer tm_;
+  std::chrono::steady_clock::time_point startTime_;
 
   void this_type_does_not_support_comparisons() const {}
 };  // class Perf

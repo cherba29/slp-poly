@@ -15,6 +15,5 @@ cc_library(
         "//math/vandermonde:fft_solver",
         "//math/vandermonde:quad_solver",
         "@boost//:smart_ptr",
-        "@boost//:timer",
     ],
 )

@@ -13,6 +13,5 @@ cc_library(
         "//complexity:tracker",
         "//eval:evaluator",
         "@boost//:smart_ptr",
-        "@boost//:timer",
     ],
 )

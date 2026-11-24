@@ -56,11 +56,14 @@ class Estimator {
   ~Estimator() {}
 
   /**
-   * @brief Run supplied functor for given amount of time.
-   * This routine will try to make measurements using complexity
-   * tracker
+   * @brief Run supplied functor until complexity equation accuracy is reached
+   * within the given number of decimal digits or maxRunTime is exceeded.
+   * This routine will try to make measurements using complexity tracker.
+   * @param maxRunTime Maximum time budget in seconds
+   * @param precisionDigits Target relative accuracy in decimal digits (e.g., 3
+   *        means relative error <= 10^-3). Pass 0 to disable early stopping.
    */
-  void run(double maxRunTime);
+  void run(double maxRunTime, unsigned int precisionDigits = 3);
 
   boost::shared_ptr<TrackWithEqn> getTracker() { return tracker_; }
 

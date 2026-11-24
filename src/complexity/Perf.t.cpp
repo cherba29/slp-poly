@@ -22,7 +22,7 @@
 #include "complexity/Estimator.h"
 
 #include <boost/test/unit_test.hpp>
-#include <boost/timer/timer.hpp>
+#include <chrono>
 #include <cmath>
 
 BOOST_AUTO_TEST_SUITE(complexity)
@@ -45,8 +45,7 @@ BOOST_AUTO_TEST_CASE(test_perf_not_found) {
 class QuadSetup {
  public:
   double operator()(double size) {
-    boost::timer::cpu_timer tm;
-    tm.start();
+    const auto start = std::chrono::steady_clock::now();
 
     for (int n = 0; n < size; ++n) {
       double x = 1.001;
@@ -54,7 +53,9 @@ class QuadSetup {
         x *= x;
       }
     }
-    return tm.elapsed().wall / 1.0e9;
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                         start)
+        .count();
   }
 };
 
@@ -120,6 +121,101 @@ BOOST_AUTO_TEST_CASE(test_perf_registration_and_exercise) {
 
   // Exercise unregistered algorithm (no-op)
   Perf::exercise("unregistered_alg", eval, 0.05);
+}
+
+BOOST_AUTO_TEST_CASE(test_estimator_stops_early_linear) {
+  boost::shared_ptr<TrackWithEqn> tracker(new Tracker<LinearEquation>());
+  int callCount = 0;
+  long double simulatedTime = 0.0L;
+  const long double kSlope = 1.23456e-6L;
+  const long double kIntercept = 2.0e-4L;
+
+  TestFunction syntheticLinear = [&](long double size) -> long double {
+    ++callCount;
+    const long double t = kIntercept + kSlope * size;
+    simulatedTime += t;
+    return t;
+  };
+
+  Estimator est(syntheticLinear, tracker);
+  est.run(10.0, 3);
+
+  // Should stop well before exhausting the 10-second time budget.
+  BOOST_CHECK_LT(simulatedTime, 1.0L);
+  const Equation& eq = tracker->getEquation();
+  const long double estSlope = eq.getCoeffs()[1];
+  const long double relErr = std::fabs(estSlope - kSlope) / kSlope;
+  BOOST_CHECK_LE(relErr, 1.0e-3L);
+}
+
+BOOST_AUTO_TEST_CASE(test_estimator_stops_early_quad) {
+  boost::shared_ptr<TrackWithEqn> tracker(new Tracker<QuadEquation>());
+  long double simulatedTime = 0.0L;
+  const long double kQuad = 2.5e-8L;
+  const long double kLin = 1.0e-6L;
+  const long double kConst = 5.0e-5L;
+
+  TestFunction syntheticQuad = [&](long double size) -> long double {
+    const long double t = kConst + kLin * size + kQuad * size * size;
+    simulatedTime += t;
+    return t;
+  };
+
+  Estimator est(syntheticQuad, tracker);
+  est.run(10.0, 3);
+
+  // Should stop well before exhausting the 10-second time budget.
+  BOOST_CHECK_LT(simulatedTime, 1.0L);
+  const Equation& eq = tracker->getEquation();
+  const long double estQuad = eq.getCoeffs()[2];
+  const long double relErr = std::fabs(estQuad - kQuad) / kQuad;
+  BOOST_CHECK_LE(relErr, 1.0e-3L);
+}
+
+BOOST_AUTO_TEST_CASE(test_estimator_stops_early_noisy_and_respects_budget) {
+  // Deterministic pseudo-noise (+/-0.5%) with periodic +30% spikes.
+  {
+    boost::shared_ptr<TrackWithEqn> tracker(new Tracker<LinearEquation>());
+    long double simulatedTime = 0.0L;
+    int callIdx = 0;
+    const long double kSlope = 2.0e-6L;
+
+    TestFunction noisyLinear = [&](long double size) -> long double {
+      ++callIdx;
+      long double noise = 1.0L + 0.005L * ((callIdx % 2 == 0) ? 1.0L : -1.0L);
+      if (callIdx % 7 == 0) {
+        noise = 1.30L;  // OS preemption spike
+      }
+      const long double t = kSlope * size * noise;
+      simulatedTime += t;
+      return t;
+    };
+
+    Estimator est(noisyLinear, tracker);
+    est.run(10.0, 3);
+
+    BOOST_CHECK_LT(simulatedTime, 2.0L);
+    const Equation& eq = tracker->getEquation();
+    const long double estSlope = eq.getCoeffs()[1];
+    const long double relErr = std::fabs(estSlope - kSlope) / kSlope;
+    BOOST_CHECK_LE(relErr, 1.0e-2L);
+  }
+
+  // Passing precisionDigits = 0 disables early stopping and runs until budget.
+  {
+    boost::shared_ptr<TrackWithEqn> tracker(new Tracker<LinearEquation>());
+    long double simulatedTime = 0.0L;
+    TestFunction exactLinear = [&](long double size) -> long double {
+      const long double t = 1.0e-6L * size;
+      simulatedTime += t;
+      return t;
+    };
+
+    Estimator est(exactLinear, tracker);
+    est.run(0.05, 0);
+
+    BOOST_CHECK_GE(simulatedTime, 0.05L);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

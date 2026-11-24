@@ -22,19 +22,18 @@ namespace run {
 class FieldBenchmarks {
  public:
   template <typename BENCHMARKER>
-  void runFieldOperation(complexity::AlgEnum alg, util::MultiIndexMap* mmap) {
+  void runFieldOperation(complexity::AlgEnum alg, const std::string& fieldId,
+                         util::MultiIndexMap* mmap) {
     util::MultiIndexMap& m = *mmap;  // Reference is more convenient
 
     const double MAX_FIELD_TEST_TIME = 5.0;  // seconds
-    // typedef typename complexity::Estimator<T> FieldOperationEstimator;
-    // FieldOperationEstimator estField;
-    // estField.run(MAX_FIELD_TEST_TIME);
+    const std::string algKey = fieldId + "_" + alg.toString();
     {
       using namespace complexity;
-      Perf::registerAlg<LinearEquation>(alg.toString());
+      Perf::registerAlg<LinearEquation>(algKey);
 
-      Perf::exercise(alg.toString(), BENCHMARKER(), MAX_FIELD_TEST_TIME);
-      const Equation* eq = Perf::getEquation(alg.toString());
+      Perf::exercise(algKey, BENCHMARKER(), MAX_FIELD_TEST_TIME);
+      const Equation* eq = Perf::getEquation(algKey);
 
       if (eq) {
         LAPP1_ << alg.toString() << ": " << std::fixed << std::setprecision(4)
@@ -109,28 +108,29 @@ class FieldBenchmarks {
     m["fourier_order"] = order;
     m["size"] = F::getSize();
 
-    runFieldOperation<operation::field::Add<F> >(complexity::AlgEnum::FIELD_ADD,
-                                                 &(m["operation"]["add"]));
+    const std::string fieldId = F::getId();
+    runFieldOperation<operation::field::Add<F> >(
+        complexity::AlgEnum::FIELD_ADD, fieldId, &(m["operation"]["add"]));
     runFieldOperation<operation::field::Subtract<F> >(
-        complexity::AlgEnum::FIELD_SUB, &(m["operation"]["sub"]));
+        complexity::AlgEnum::FIELD_SUB, fieldId, &(m["operation"]["sub"]));
     runFieldOperation<operation::field::Multiply<F> >(
-        complexity::AlgEnum::FIELD_MUL, &(m["operation"]["mul"]));
+        complexity::AlgEnum::FIELD_MUL, fieldId, &(m["operation"]["mul"]));
     runFieldOperation<operation::field::Divide<F> >(
-        complexity::AlgEnum::FIELD_DIV, &(m["operation"]["div"]));
+        complexity::AlgEnum::FIELD_DIV, fieldId, &(m["operation"]["div"]));
     runFieldOperation<operation::field::Inverse<F> >(
-        complexity::AlgEnum::FIELD_INV, &(m["operation"]["inv"]));
+        complexity::AlgEnum::FIELD_INV, fieldId, &(m["operation"]["inv"]));
 
     const double BENCHMARK_TIME_LIMIT = 2.0;
     {
       LAPP1_ << "Benchmarking " << complexity::AlgEnum::VAND_QUAD_SETUP
              << " for " << BENCHMARK_TIME_LIMIT << " sec";
       const complexity::AlgEnum alg = complexity::AlgEnum::VAND_QUAD_SETUP;
-      complexity::Perf::registerAlg<complexity::QuadEquation>(alg.toString());
-      complexity::Perf::exercise(alg.toString(),
+      const std::string algKey = fieldId + "_" + alg.toString();
+      complexity::Perf::registerAlg<complexity::QuadEquation>(algKey);
+      complexity::Perf::exercise(algKey,
                                  operation::vandermonde::QuadSetup<F>(),
                                  BENCHMARK_TIME_LIMIT);
-      const complexity::Equation* eq =
-          complexity::Perf::getEquation(alg.toString());
+      const complexity::Equation* eq = complexity::Perf::getEquation(algKey);
       if (eq) {
         double timeToEval = eq->evaluateAt(1000000);
         LAPP1_ << "Vandermonde Quad setup for size 1000000 in " << std::fixed

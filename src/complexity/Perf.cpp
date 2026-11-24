@@ -44,12 +44,12 @@ Perf::Perf(const std::string& alg, double size, int nTimes)
   }
   LTRC_ << "Starting perf monitor for " << alg << " size=" << size
         << ", ntimes=" << nTimes << " predicted " << this->predicted();
-  tm_.start();
+  startTime_ = std::chrono::steady_clock::now();
 }
 
 Perf::~Perf() {
   if (tracker_) {
-    double measurement = (tm_.elapsed().wall / 1.0e9) / nTimes_;
+    double measurement = current() / nTimes_;
     LDBG_ << "Adding measurement of " << measurement << " for size " << size_;
     tracker_->addMeasurement(size_, measurement, size_);
   }
@@ -71,7 +71,11 @@ double Perf::predicted(const std::string& alg, double size, int nTimes) {
   return nTimes * (it->second)->getEquation().evaluateAt(size);
 }
 
-double Perf::current() const { return tm_.elapsed().wall / 1.0e9; }
+double Perf::current() const {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                       startTime_)
+      .count();
+}
 
 int Perf::registerAlg(const std::string& alg,
                       boost::shared_ptr<TrackWithEqn> eqn) {
@@ -97,13 +101,14 @@ const Equation* Perf::getEquation(const std::string& alg) {
   return &(it->second->getEquation());
 }
 
-void Perf::exercise(const std::string& alg, TestFunction f, double maxTime) {
+void Perf::exercise(const std::string& alg, TestFunction f, double maxTime,
+                    unsigned int precisionDigits) {
   Name2TrackerMap::iterator it = trackedAlgs.find(alg);
   if (it == trackedAlgs.end()) {
     return;
   }
   Estimator est(f, it->second);
-  est.run(maxTime);
+  est.run(maxTime, precisionDigits);
 }
 
 }  // namespace complexity
