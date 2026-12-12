@@ -18,6 +18,21 @@ BOOST_AUTO_TEST_CASE(setFieldOption_basic) {
 #ifdef FIELD_A32
   BOOST_CHECK_EQUAL(profile.getFieldOption(), FieldOptionEnum::A32);
 #endif
+
+  profile.setFieldOption("GOLDILOCKS64");
+#ifdef FIELD_GOLDILOCKS64
+  BOOST_CHECK_EQUAL(profile.getFieldOption(), FieldOptionEnum::GOLDILOCKS64);
+#endif
+
+  profile.setFieldOption("P31");
+#ifdef FIELD_P31
+  BOOST_CHECK_EQUAL(profile.getFieldOption(), FieldOptionEnum::P31);
+#endif
+
+  profile.setFieldOption("P30");
+#ifdef FIELD_P30
+  BOOST_CHECK_EQUAL(profile.getFieldOption(), FieldOptionEnum::P30);
+#endif
 }
 
 BOOST_AUTO_TEST_CASE(setFieldOption_custom_primes) {

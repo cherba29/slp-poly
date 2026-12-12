@@ -72,6 +72,9 @@ cc_library(
         ":CRT64",
         ":Dynamic32",
         ":Dynamic64",
+        ":Goldilocks64",
+        ":P30",
+        ":P31",
         ":interpolation_def",
     ],
 )
@@ -278,6 +281,44 @@ cc_library(
         ":field_benchmarks",
         ":interpolation_def",
         "//src/math/field",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
+    ],
+)
+
+cc_library(
+    name = "Goldilocks64",
+    srcs = ["Goldilocks64.cpp"],
+    deps = [
+        ":field_benchmarks",
+        ":interpolation_def",
+        "//src/math/field:goldilocks_field",
+        "//src/util:log",
+        "//src/util:smart_assert",
+    ],
+)
+
+cc_library(
+    name = "P31",
+    srcs = ["P31.cpp"],
+    deps = [
+        ":field_benchmarks",
+        ":interpolation_def",
+        "//src/math/field:field_uint",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
+    ],
+)
+
+cc_library(
+    name = "P30",
+    srcs = ["P30.cpp"],
+    deps = [
+        ":field_benchmarks",
+        ":interpolation_def",
+        "//src/math/field:field_uint",
         "//src/math/util:prime",
         "//src/util:log",
         "//src/util:smart_assert",

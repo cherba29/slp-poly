@@ -46,11 +46,94 @@ __forceinline typename F::ubase_type invPow2Mont(
   return acc;  // (2^{-logsize}) * R mod m
 }
 
+#ifdef __LP64__
+/**
+ * @brief Cache-friendly Goldilocks radix-2 DIT butterflies (p = 2^64 - 2^32 + 1).
+ *        Uses 1-multiply GoldilocksMod::mul directly on standard [0, P) values
+ *        and standard primitive roots with zero Montgomery conversion overhead.
+ */
+template <typename F>
+void butterfliesGoldilocks(unsigned int logsize,
+                           const F* __restrict__ roots,
+                           F* __restrict__ result) {
+  const unsigned int size = 1u << logsize;
+
+  // Stage l = 0 (spread = 1): twiddle is 1, only branchless add/sub on pairs.
+  for (unsigned int i = 0; i < size; i += 2) {
+    const uint64_t u = result[i].rawVal();
+    const uint64_t v = result[i + 1].rawVal();
+    result[i].setRawVal(math::GoldilocksMod::add(u, v));
+    result[i + 1].setRawVal(math::GoldilocksMod::sub(u, v));
+  }
+  if (logsize < 2) {
+    return;
+  }
+
+  // Stage l = 1 (spread = 2): single non-trivial twiddle w1 kept in a register.
+  {
+    const uint64_t w1 = roots[1].rawVal();
+    for (unsigned int i = 0; i < size; i += 4) {
+      const uint64_t u0 = result[i].rawVal();
+      const uint64_t v0 = result[i + 2].rawVal();
+      result[i].setRawVal(math::GoldilocksMod::add(u0, v0));
+      result[i + 2].setRawVal(math::GoldilocksMod::sub(u0, v0));
+
+      const uint64_t u1 = result[i + 1].rawVal();
+      const uint64_t t1 = math::GoldilocksMod::mul(w1, result[i + 3].rawVal());
+      result[i + 1].setRawVal(math::GoldilocksMod::add(u1, t1));
+      result[i + 3].setRawVal(math::GoldilocksMod::sub(u1, t1));
+    }
+  }
+  if (logsize < 3) {
+    return;
+  }
+
+  // Stages l >= 2: precompute stage twiddles tw[j] = roots[l]^j in standard
+  // form, then sweep contiguous blocks for unit-stride cache locality.
+  const unsigned int maxSpread = size >> 1;
+  constexpr unsigned int kStackTwCap = 512;
+  uint64_t stackTw[kStackTwCap];
+  boost::scoped_array<uint64_t> heapTw;
+  uint64_t* __restrict__ tw = stackTw;
+  if (maxSpread > kStackTwCap) {
+    heapTw.reset(new uint64_t[maxSpread]);
+    tw = heapTw.get();
+  }
+
+  for (unsigned int l = 2, spread = 4; l < logsize; ++l, spread <<= 1) {
+    const uint64_t wStep = roots[l].rawVal();
+    tw[0] = UINT64_C(1);
+    tw[1] = wStep;
+    for (unsigned int j = 2; j < spread; ++j) {
+      tw[j] = math::GoldilocksMod::mul(tw[j - 1], wStep);
+    }
+
+    const unsigned int step = spread << 1;
+    for (unsigned int base = 0; base < size; base += step) {
+      F* __restrict__ lo = result + base;
+      F* __restrict__ hi = lo + spread;
+      const uint64_t u0 = lo[0].rawVal();
+      const uint64_t v0 = hi[0].rawVal();
+      lo[0].setRawVal(math::GoldilocksMod::add(u0, v0));
+      hi[0].setRawVal(math::GoldilocksMod::sub(u0, v0));
+      for (unsigned int j = 1; j < spread; ++j) {
+        const uint64_t u = lo[j].rawVal();
+        const uint64_t t = math::GoldilocksMod::mul(tw[j], hi[j].rawVal());
+        lo[j].setRawVal(math::GoldilocksMod::add(u, t));
+        hi[j].setRawVal(math::GoldilocksMod::sub(u, t));
+      }
+    }
+  }
+}
+#endif  // __LP64__
+
 /**
  * @brief Cache-friendly Montgomery radix-2 DIT butterflies.
  *        Input and output elements remain in standard [0, m) form; rootsMont
  *        holds primitive roots in Montgomery form (root * R mod m), so each
  *        montMul(twiddle_mont, val_std) directly yields twiddle * val mod m.
+ *        Automatically dispatches to 8-wide AVX2 butterflies for 31-bit and
+ *        30-bit (lazy [0, 2p)) odd primes when logsize >= 4.
  */
 template <typename F>
 void butterfliesMont(unsigned int logsize,
@@ -58,6 +141,17 @@ void butterfliesMont(unsigned int logsize,
                      F* __restrict__ result,
                      const math::MontMod<typename F::ubase_type>& mont) {
   using U = typename F::ubase_type;
+#if NTRP_HAS_AVX2_DISPATCH
+  if constexpr (std::is_same_v<U, uint32_t> && sizeof(F) == sizeof(uint32_t)) {
+    if (logsize >= 4 && math::avx2::isOddMod31(mont.m) &&
+        math::avx2::avx2Supported()) {
+      math::avx2::butterfliesAvx2(logsize, rootsMont,
+                                  reinterpret_cast<uint32_t*>(result), mont.m,
+                                  mont.m_inv, mont.one);
+      return;
+    }
+  }
+#endif
   const unsigned int size = 1u << logsize;
   // Hoist modulus constants into registers for the entire FFT.
   const U m = mont.m;
@@ -188,7 +282,15 @@ void transform(unsigned int logsize, const F* coeffs, F* result) {
     result[i] = coeffs[perm[i]];
   }
 
-  // Use Montgomery butterflies when F provides a valid odd-modulus context.
+#ifdef __LP64__
+  // Specialized 1-multiply Goldilocks butterflies (p = 2^64 - 2^32 + 1).
+  if constexpr (math::is_goldilocks_field<F>::value) {
+    detail::butterfliesGoldilocks<F>(logsize, F::getPrimRoots(), result);
+    return;
+  }
+#endif
+
+  // Use Montgomery butterflies (with AVX2 for 31/30-bit primes) when available.
   if constexpr (math::has_mont_kernel<F>::value) {
     const auto mont = F::getMontMod();
     const auto* rootsMont = F::getPrimRootsMont();
@@ -215,6 +317,19 @@ void inverse(unsigned int logsize, const F* points, F* result) {
     result[i] = points[perm[i]];
   }
 
+#ifdef __LP64__
+  // Fast Goldilocks path: 1-multiply inverse butterflies + O(1) 2^{-logsize}.
+  if constexpr (math::is_goldilocks_field<F>::value) {
+    detail::butterfliesGoldilocks<F>(logsize, F::getPrimRootInvs(), result);
+    const uint64_t invSize = math::GoldilocksMod::invPow2(logsize);
+    F* __restrict__ out = result;
+    for (unsigned int i = 0; i < size; ++i) {
+      out[i].setRawVal(math::GoldilocksMod::mul(out[i].rawVal(), invSize));
+    }
+    return;
+  }
+#endif
+
   // Fast Montgomery path: inverse butterflies + division-free 1/size scaling.
   if constexpr (math::has_mont_kernel<F>::value) {
     using U = typename F::ubase_type;
@@ -226,6 +341,17 @@ void inverse(unsigned int logsize, const F* points, F* result) {
       const U m_inv = mont.m_inv;
       // invSizeMont = (2^{-logsize}) * R mod m; montMul yields standard form.
       const U invSizeMont = detail::invPow2Mont<F>(logsize, mont);
+#if NTRP_HAS_AVX2_DISPATCH
+      if constexpr (std::is_same_v<U, uint32_t> &&
+                    sizeof(F) == sizeof(uint32_t)) {
+        if (size >= 8 && math::avx2::isOddMod31(m) &&
+            math::avx2::avx2Supported()) {
+          math::avx2::mulScalarInPlaceAvx2(reinterpret_cast<uint32_t*>(result),
+                                           invSizeMont, size, m, m_inv);
+          return;
+        }
+      }
+#endif
       F* __restrict__ out = result;
       for (unsigned int i = 0; i < size; ++i) {
         out[i].setRawVal(
@@ -266,9 +392,48 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
   F* __restrict__ leftFT = coeffs + limit;
   F* __restrict__ rightFT = leftFT + limit;
 
-  // Fast Montgomery convolution path: eliminates input/output Montgomery
-  // conversions by folding the R^{-1} from pointwise montMul into the final
-  // inverse-FFT scale factor (2^{-logdeg} * R^2 mod m).
+#ifdef __LP64__
+  // Specialized Goldilocks convolution path: 1-multiply butterflies, pointwise
+  // product, and O(1) 2^{-logdeg} scaling with a single shared bitrevPerm.
+  if constexpr (math::is_goldilocks_field<F>::value) {
+    boost::scoped_array<unsigned int> perm(bitrevPerm(logdeg));
+    const unsigned int* __restrict__ p = perm.get();
+    const F* roots = F::getPrimRoots();
+    const F* invRoots = F::getPrimRootInvs();
+
+    for (unsigned int i = 0; i < limit; ++i) {
+      const unsigned int idx = p[i];
+      leftFT[i].setRawVal((idx < nCoeffs) ? left[idx].rawVal() : UINT64_C(0));
+    }
+    detail::butterfliesGoldilocks<F>(logdeg, roots, leftFT);
+
+    for (unsigned int i = 0; i < limit; ++i) {
+      const unsigned int idx = p[i];
+      rightFT[i].setRawVal((idx < nCoeffs) ? right[idx].rawVal() : UINT64_C(0));
+    }
+    detail::butterfliesGoldilocks<F>(logdeg, roots, rightFT);
+
+    for (unsigned int i = 0; i < limit; ++i) {
+      leftFT[i].setRawVal(
+          math::GoldilocksMod::mul(leftFT[i].rawVal(), rightFT[i].rawVal()));
+    }
+
+    for (unsigned int i = 0; i < limit; ++i) {
+      coeffs[i] = leftFT[p[i]];
+    }
+    detail::butterfliesGoldilocks<F>(logdeg, invRoots, coeffs);
+
+    const uint64_t invSize = math::GoldilocksMod::invPow2(logdeg);
+    for (unsigned int i = 0; i < nCoeffs; ++i) {
+      prod[i].setRawVal(math::GoldilocksMod::mul(coeffs[i].rawVal(), invSize));
+    }
+    return;
+  }
+#endif
+
+  // Fast Montgomery convolution path (AVX2-accelerated for 31/30-bit primes):
+  // eliminates input/output Montgomery conversions by folding the R^{-1} from
+  // pointwise montMul into the final inverse-FFT scale factor (2^{-logdeg}*R^2).
   if constexpr (math::has_mont_kernel<F>::value) {
     using U = typename F::ubase_type;
     const auto mont = F::getMontMod();
@@ -296,10 +461,28 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
       // Pointwise Montgomery multiply: leftFT[i] * rightFT[i] * R^{-1} mod m.
       const U m = mont.m;
       const U m_inv = mont.m_inv;
-      for (unsigned int i = 0; i < limit; ++i) {
-        leftFT[i].setRawVal(math::MontMod<U>::mul(leftFT[i].rawVal(),
-                                                  rightFT[i].rawVal(), m,
-                                                  m_inv));
+#if NTRP_HAS_AVX2_DISPATCH
+      if constexpr (std::is_same_v<U, uint32_t> &&
+                    sizeof(F) == sizeof(uint32_t)) {
+        if (limit >= 8 && math::avx2::isOddMod31(m) &&
+            math::avx2::avx2Supported()) {
+          math::avx2::montMulInPlaceAvx2(reinterpret_cast<uint32_t*>(leftFT),
+                                         reinterpret_cast<const uint32_t*>(rightFT),
+                                         limit, m, m_inv);
+        } else {
+          for (unsigned int i = 0; i < limit; ++i) {
+            leftFT[i].setRawVal(math::MontMod<U>::mul(
+                leftFT[i].rawVal(), rightFT[i].rawVal(), m, m_inv));
+          }
+        }
+      } else
+#endif
+      {
+        for (unsigned int i = 0; i < limit; ++i) {
+          leftFT[i].setRawVal(math::MontMod<U>::mul(leftFT[i].rawVal(),
+                                                    rightFT[i].rawVal(), m,
+                                                    m_inv));
+        }
       }
 
       // Bit-reverse and run inverse butterflies (linear, preserves R^{-1}).
@@ -311,6 +494,18 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
       // Scale only the needed nCoeffs outputs by (2^{-logdeg} * R^2 mod m):
       // montMul(raw * R^{-1}, 2^{-logdeg} * R^2) == raw * 2^{-logdeg} (standard).
       const U invSizeR2 = mont.toMont(detail::invPow2Mont<F>(logdeg, mont));
+#if NTRP_HAS_AVX2_DISPATCH
+      if constexpr (std::is_same_v<U, uint32_t> &&
+                    sizeof(F) == sizeof(uint32_t)) {
+        if (nCoeffs >= 8 && math::avx2::isOddMod31(m) &&
+            math::avx2::avx2Supported()) {
+          math::avx2::mulScalarAvx2(reinterpret_cast<uint32_t*>(prod),
+                                    reinterpret_cast<const uint32_t*>(coeffs),
+                                    invSizeR2, nCoeffs, m, m_inv);
+          return;
+        }
+      }
+#endif
       for (unsigned int i = 0; i < nCoeffs; ++i) {
         prod[i].setRawVal(
             math::MontMod<U>::mul(coeffs[i].rawVal(), invSizeR2, m, m_inv));

@@ -298,6 +298,13 @@ std::unique_ptr<RunProfile> CommandLine::getRunProfile(int argc, char* argv[]) {
       "<32|64> - \tUse 32 or 64 bit hardcoded primes, eg. B64\n"
       "  <AB|AC|BC><32|64>       - \tAB,AC,BC use two hardcoded primes. eg. "
       "AC32 \n"
+#ifdef FIELD_GOLDILOCKS64
+      "  GOLDILOCKS64            - \tSpecialized 64-bit Goldilocks prime "
+      "(2^64-2^32+1)\n"
+#endif  // FIELD_GOLDILOCKS64
+#if defined(FIELD_P31) || defined(FIELD_P30)
+      "  P31|P30                 - \t31/30-bit AVX2-accelerated NTT primes\n"
+#endif  // FIELD_P31 || FIELD_P30
 #ifdef FIELD_DYNAMIC64
       "  <integer 32/64-bit>     - \tSpecify any prime to use (slower than "
       "hardcoded)\n"

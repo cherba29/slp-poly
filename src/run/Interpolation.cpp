@@ -43,6 +43,14 @@ int Interpolation::run(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
     case runprofile::FieldOptionEnum::C32:
       return runC32(ctxtPtr, m);
 #endif
+#ifdef FIELD_P31
+    case runprofile::FieldOptionEnum::P31:
+      return runP31(ctxtPtr, m);
+#endif
+#ifdef FIELD_P30
+    case runprofile::FieldOptionEnum::P30:
+      return runP30(ctxtPtr, m);
+#endif
 #ifdef FIELD_AB32
     case runprofile::FieldOptionEnum::AB32:
       return runAB32(ctxtPtr, m);
@@ -90,6 +98,10 @@ int Interpolation::run(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
 #ifdef FIELD_CRT64
     case runprofile::FieldOptionEnum::CRT64:
       return runCRT64(ctxtPtr, m);
+#endif
+#ifdef FIELD_GOLDILOCKS64
+    case runprofile::FieldOptionEnum::GOLDILOCKS64:
+      return runGoldilocks64(ctxtPtr, m);
 #endif
     case runprofile::FieldOptionEnum::INVALID:
     case runprofile::FieldOptionEnum::NA:

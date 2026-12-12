@@ -6,6 +6,7 @@
  */
 
 #include "math/Base.h"
+#include "math/util/avx2-mod32.h"
 #include "util/SmartAssert.h"
 
 #include <algorithm>
@@ -128,30 +129,6 @@ struct FastMod<uint64_t> {
 };
 #endif  // __LP64__
 
-template <typename UIntType, UIntType MOD>
-__forceinline UIntType mulConst(UIntType a, UIntType b) {
-  constexpr FastMod<UIntType> fm = FastMod<UIntType>::fromModulus(MOD);
-#ifdef __LP64__
-  if constexpr (sizeof(UIntType) == 8) {
-    uint128_t prod = static_cast<uint128_t>(a) * b;
-    if constexpr (fm.shift != 0u) {
-      prod <<= fm.shift;
-    }
-    const uint64_t u1 = static_cast<uint64_t>(prod >> 64);
-    const uint64_t u0 = static_cast<uint64_t>(prod);
-    const uint64_t r = FastMod<uint64_t>::reduceNormalized(u1, u0, fm.d, fm.v);
-    if constexpr (fm.shift != 0u) {
-      return r >> fm.shift;
-    }
-    return r;
-  } else {
-    return fm.mul(a, b);
-  }
-#else
-  return fm.mul(a, b);
-#endif
-}
-
 /**
  * @brief Branchless modular addition for normalized inputs 0 <= l, r < m.
  */
@@ -226,6 +203,169 @@ __forceinline uint64_t subNorm(uint64_t l, uint64_t r, uint64_t m) {
 #else
   const uint64_t d = l - r;
   return (l < r) ? (d + m) : d;
+#endif
+}
+
+#ifdef __LP64__
+/**
+ * @brief Specialized multiplication-free arithmetic for the 64-bit Goldilocks
+ *        prime p = 2^64 - 2^32 + 1 = 0xFFFFFFFF00000001 (Fourier order 32).
+ *
+ * Exploits the identities:
+ *   eps  = 2^32 - 1 = 0xFFFFFFFF
+ *   p    = 2^64 - eps
+ *   2^64 == eps (mod p)
+ *   2^96 == -1  (mod p)
+ *
+ * Any 128-bit integer x = lo + 2^64 * hi_lo + 2^96 * hi_hi reduces modulo p as:
+ *   x == (lo - hi_hi) + hi_lo * eps (mod p)
+ * where hi_lo * eps = (hi_lo << 32) - hi_lo uses zero hardware multiplications
+ * and zero divisions, with fully branchless borrow/carry/canonicalization.
+ */
+struct GoldilocksMod {
+  static constexpr uint64_t P = UINT64_C(0xFFFFFFFF00000001);
+  static constexpr uint64_t EPSILON = UINT64_C(0x00000000FFFFFFFF);
+  static constexpr uint64_t POS = (P - 1) >> 1;
+
+  // Multiplication-free, branchless reduction of any 128-bit unsigned integer
+  // (hi * 2^64 + lo) into canonical [0, P).
+  // Binds lo/hi directly to rax/rdx (matching mulq output) and reuses rdx once
+  // hi_hi is consumed, using only 4 registers total to avoid spills in hot loops.
+  static __forceinline uint64_t reduce128(uint64_t lo, uint64_t hi) {
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+    const uint64_t eps = EPSILON;
+    uint64_t r = lo;
+    uint64_t h = hi;
+    uint64_t tmp;
+    __asm__(
+        // Split hi (rdx) into 32-bit halves: tmp = hi_lo (bits 64..95),
+        // h = hi_hi (bits 96..127).
+        "movl %k[h], %k[tmp]\n\t"
+        "shrq $32, %[h]\n\t"
+        // Step 1: r = lo - hi_hi - (lo < hi_hi ? EPSILON : 0).
+        // Because hi_hi <= EPSILON, borrow implies lo - hi_hi >= 2^64 - EPSILON = P,
+        // so subtracting EPSILON never underflows 64 bits.
+        "subq %[h], %[r]\n\t"
+        "sbbq %[h], %[h]\n\t"
+        "andq %[eps], %[h]\n\t"
+        "subq %[h], %[r]\n\t"
+        // Step 2: h = hi_lo * (2^32 - 1) = (hi_lo << 32) - hi_lo (0 muls).
+        // Bounded by (2^32 - 1)^2 = P - EPSILON < P (no overflow).
+        "movq %[tmp], %[h]\n\t"
+        "shlq $32, %[h]\n\t"
+        "subq %[tmp], %[h]\n\t"
+        // Step 3: r = r + h + (carry ? EPSILON : 0).
+        // When carry == 1, wrapped r <= 2^64 - 2^33 so r + EPSILON <= P - 2.
+        "addq %[h], %[r]\n\t"
+        "leaq (%[r], %[eps]), %[tmp]\n\t"
+        "cmovcq %[tmp], %[r]\n\t"
+        // Step 4: Canonicalize [0, 2^64) -> [0, P).
+        // r >= P iff r + EPSILON overflows 2^64, yielding r + EPSILON == r - P.
+        "movq %[r], %[tmp]\n\t"
+        "addq %[eps], %[tmp]\n\t"
+        "cmovcq %[tmp], %[r]"
+        : [r] "+&a"(r), [h] "+&d"(h), [tmp] "=&r"(tmp)
+        : [eps] "r"(eps)
+        : "cc");
+    return r;
+#else
+    const uint64_t hi_lo = static_cast<uint32_t>(hi);
+    const uint64_t hi_hi = hi >> 32;
+    uint64_t t1 = lo - hi_hi;
+    if (lo < hi_hi) {
+      t1 -= EPSILON;
+    }
+    const uint64_t t2 = (hi_lo << 32) - hi_lo;
+    uint64_t res = t1 + t2;
+    if (res < t1) {
+      res += EPSILON;
+    }
+    if (res >= P) {
+      res -= P;
+    }
+    return res;
+#endif
+  }
+
+  static __forceinline uint64_t reduce128(uint128_t x) {
+    return reduce128(static_cast<uint64_t>(x), static_cast<uint64_t>(x >> 64));
+  }
+
+  // Computes (a * b) mod P with 1 hardware 64x64->128 multiply + 0 extra muls.
+  static __forceinline uint64_t mul(uint64_t a, uint64_t b) {
+    return reduce128(static_cast<uint128_t>(a) * b);
+  }
+
+  // Computes (a * a) mod P.
+  static __forceinline uint64_t sqr(uint64_t a) { return mul(a, a); }
+
+  // Branchless (a + b) mod P for normalized 0 <= a, b < P.
+  static __forceinline uint64_t add(uint64_t a, uint64_t b) {
+    return addNorm(a, b, P);
+  }
+
+  // Branchless (a - b) mod P for normalized 0 <= a, b < P.
+  static __forceinline uint64_t sub(uint64_t a, uint64_t b) {
+    return subNorm(a, b, P);
+  }
+
+  // Branchless, division-free multiplicative inverse a^(P - 2) mod P for a != 0.
+  // Uses a 64-square, 9-multiply addition chain for
+  // P - 2 = 0xFFFFFFFEFFFFFFFF = (2^31 - 1) * 2^33 + (2^32 - 1).
+  static __forceinline uint64_t inv(uint64_t a) {
+    auto sqrN = [](uint64_t x, unsigned int n) __attribute__((always_inline)) {
+      for (unsigned int i = 0; i < n; ++i) {
+        x = mul(x, x);
+      }
+      return x;
+    };
+    const uint64_t x2 = mul(mul(a, a), a);         // a^(2^2 - 1)
+    const uint64_t x3 = mul(mul(x2, x2), a);       // a^(2^3 - 1)
+    const uint64_t x6 = mul(sqrN(x3, 3), x3);      // a^(2^6 - 1)
+    const uint64_t x12 = mul(sqrN(x6, 6), x6);     // a^(2^12 - 1)
+    const uint64_t x24 = mul(sqrN(x12, 12), x12);  // a^(2^24 - 1)
+    const uint64_t x30 = mul(sqrN(x24, 6), x6);    // a^(2^30 - 1)
+    const uint64_t x31 = mul(mul(x30, x30), a);    // a^(2^31 - 1)
+    const uint64_t x32 = mul(mul(x31, x31), a);    // a^(2^32 - 1)
+    const uint64_t hi = sqrN(x31, 33);             // a^((2^31 - 1) * 2^33)
+    return mul(hi, x32);                           // a^(P - 2)
+  }
+
+  // O(1) inverse of 2^logsize mod P for any 0 <= logsize <= 32.
+  // Because 2^32 | (P - 1), q = (P - 1) >> logsize is exact and
+  // 2^logsize * (P - q) = (2^logsize - 1) * P + 1 == 1 (mod P).
+  static constexpr uint64_t invPow2(unsigned int logsize) {
+    return (logsize == 0u) ? UINT64_C(1) : (P - ((P - 1) >> logsize));
+  }
+};
+#endif  // __LP64__
+
+template <typename UIntType, UIntType MOD>
+__forceinline UIntType mulConst(UIntType a, UIntType b) {
+#ifdef __LP64__
+  if constexpr (sizeof(UIntType) == 8 && MOD == GoldilocksMod::P) {
+    return GoldilocksMod::mul(a, b);
+  }
+#endif
+  constexpr FastMod<UIntType> fm = FastMod<UIntType>::fromModulus(MOD);
+#ifdef __LP64__
+  if constexpr (sizeof(UIntType) == 8) {
+    uint128_t prod = static_cast<uint128_t>(a) * b;
+    if constexpr (fm.shift != 0u) {
+      prod <<= fm.shift;
+    }
+    const uint64_t u1 = static_cast<uint64_t>(prod >> 64);
+    const uint64_t u0 = static_cast<uint64_t>(prod);
+    const uint64_t r = FastMod<uint64_t>::reduceNormalized(u1, u0, fm.d, fm.v);
+    if constexpr (fm.shift != 0u) {
+      return r >> fm.shift;
+    }
+    return r;
+  } else {
+    return fm.mul(a, b);
+  }
+#else
+  return fm.mul(a, b);
 #endif
 }
 
@@ -953,6 +1093,18 @@ template <typename F>
 struct has_mont_kernel<F, std::void_t<decltype(F::kHasMontKernel)>>
     : std::integral_constant<bool, F::kHasMontKernel> {};
 
+/**
+ * @brief Trait detecting the specialized 64-bit Goldilocks field
+ *        (p = 2^64 - 2^32 + 1) whose multiplication-free reduction outperforms
+ *        generic 3-multiply Montgomery REDC in BulkOps, FFT, and Vandermonde.
+ */
+template <typename F, typename = void>
+struct is_goldilocks_field : std::false_type {};
+
+template <typename F>
+struct is_goldilocks_field<F, std::void_t<decltype(F::kIsGoldilocks)>>
+    : std::integral_constant<bool, F::kIsGoldilocks> {};
+
 namespace detail {
 
 // Returns true iff [a, a + n) and [b, b + n) do not overlap in memory,
@@ -966,12 +1118,23 @@ __forceinline bool rangesDisjoint(const T* a, const T* b, unsigned int n) {
 }
 
 // __restrict__ kernel: dest[i] = src1[i] + src2[i] (mod m) with hoisted m.
+// Dispatches to 8-wide AVX2 vpaddd/vpsubd/vpminud for 31-bit 32-bit primes.
 template <typename F>
 __forceinline void addBulkRestrict(F* __restrict__ dest,
                                    const F* __restrict__ src1,
                                    const F* __restrict__ src2, unsigned int n) {
   using U = typename F::ubase_type;
   const U m = F::getModulus();  // Hoist modulus into a register outside the loop
+#if NTRP_HAS_AVX2_DISPATCH
+  if constexpr (std::is_same_v<U, uint32_t> && sizeof(F) == sizeof(uint32_t)) {
+    if (n >= 8 && avx2::isMod31(m) && avx2::avx2Supported()) {
+      avx2::addBulkAvx2(reinterpret_cast<uint32_t*>(dest),
+                        reinterpret_cast<const uint32_t*>(src1),
+                        reinterpret_cast<const uint32_t*>(src2), n, m);
+      return;
+    }
+  }
+#endif
   for (unsigned int i = 0; i < n; ++i) {
     dest[i].setRawVal(addNorm(src1[i].rawVal(), src2[i].rawVal(), m));
   }
@@ -984,6 +1147,15 @@ __forceinline void addInPlaceRestrict(F* __restrict__ dest,
                                       unsigned int n) {
   using U = typename F::ubase_type;
   const U m = F::getModulus();
+#if NTRP_HAS_AVX2_DISPATCH
+  if constexpr (std::is_same_v<U, uint32_t> && sizeof(F) == sizeof(uint32_t)) {
+    if (n >= 8 && avx2::isMod31(m) && avx2::avx2Supported()) {
+      avx2::addInPlaceAvx2(reinterpret_cast<uint32_t*>(dest),
+                           reinterpret_cast<const uint32_t*>(src), n, m);
+      return;
+    }
+  }
+#endif
   for (unsigned int i = 0; i < n; ++i) {
     dest[i].setRawVal(addNorm(dest[i].rawVal(), src[i].rawVal(), m));
   }
@@ -997,18 +1169,38 @@ __forceinline void addScalarRestrict(F* __restrict__ dest,
                                      unsigned int n) {
   using U = typename F::ubase_type;
   const U m = F::getModulus();
+#if NTRP_HAS_AVX2_DISPATCH
+  if constexpr (std::is_same_v<U, uint32_t> && sizeof(F) == sizeof(uint32_t)) {
+    if (n >= 8 && avx2::isMod31(m) && avx2::avx2Supported()) {
+      avx2::addScalarAvx2(reinterpret_cast<uint32_t*>(dest),
+                          reinterpret_cast<const uint32_t*>(src1), sv, n, m);
+      return;
+    }
+  }
+#endif
   for (unsigned int i = 0; i < n; ++i) {
     dest[i].setRawVal(addNorm(src1[i].rawVal(), sv, m));
   }
 }
 
 // __restrict__ kernel: dest[i] = src1[i] - src2[i] (mod m) with hoisted m.
+// Dispatches to 8-wide AVX2 vpsubd/vpaddd/vpminud for 31-bit 32-bit primes.
 template <typename F>
 __forceinline void subBulkRestrict(F* __restrict__ dest,
                                    const F* __restrict__ src1,
                                    const F* __restrict__ src2, unsigned int n) {
   using U = typename F::ubase_type;
   const U m = F::getModulus();
+#if NTRP_HAS_AVX2_DISPATCH
+  if constexpr (std::is_same_v<U, uint32_t> && sizeof(F) == sizeof(uint32_t)) {
+    if (n >= 8 && avx2::isMod31(m) && avx2::avx2Supported()) {
+      avx2::subBulkAvx2(reinterpret_cast<uint32_t*>(dest),
+                        reinterpret_cast<const uint32_t*>(src1),
+                        reinterpret_cast<const uint32_t*>(src2), n, m);
+      return;
+    }
+  }
+#endif
   for (unsigned int i = 0; i < n; ++i) {
     dest[i].setRawVal(subNorm(src1[i].rawVal(), src2[i].rawVal(), m));
   }
@@ -1021,6 +1213,15 @@ __forceinline void subInPlaceRestrict(F* __restrict__ dest,
                                       unsigned int n) {
   using U = typename F::ubase_type;
   const U m = F::getModulus();
+#if NTRP_HAS_AVX2_DISPATCH
+  if constexpr (std::is_same_v<U, uint32_t> && sizeof(F) == sizeof(uint32_t)) {
+    if (n >= 8 && avx2::isMod31(m) && avx2::avx2Supported()) {
+      avx2::subInPlaceAvx2(reinterpret_cast<uint32_t*>(dest),
+                           reinterpret_cast<const uint32_t*>(src), n, m);
+      return;
+    }
+  }
+#endif
   for (unsigned int i = 0; i < n; ++i) {
     dest[i].setRawVal(subNorm(dest[i].rawVal(), src[i].rawVal(), m));
   }
@@ -1034,19 +1235,54 @@ __forceinline void subScalarRestrict(F* __restrict__ dest,
                                      unsigned int n) {
   using U = typename F::ubase_type;
   const U m = F::getModulus();
+#if NTRP_HAS_AVX2_DISPATCH
+  if constexpr (std::is_same_v<U, uint32_t> && sizeof(F) == sizeof(uint32_t)) {
+    if (n >= 8 && avx2::isMod31(m) && avx2::avx2Supported()) {
+      avx2::subScalarAvx2(reinterpret_cast<uint32_t*>(dest),
+                          reinterpret_cast<const uint32_t*>(src1), sv, n, m);
+      return;
+    }
+  }
+#endif
   for (unsigned int i = 0; i < n; ++i) {
     dest[i].setRawVal(subNorm(src1[i].rawVal(), sv, m));
   }
 }
 
-// __restrict__ kernel: dest[i] = src1[i] * src2[i] (mod m) with hoisted FastMod.
+// __restrict__ kernel: dest[i] = src1[i] * src2[i] (mod m).
+// Uses Goldilocks 1-multiply reduction, 8-wide AVX2 vpmuludq Montgomery for
+// odd 31-bit primes, or hoisted scalar FastMod otherwise.
 template <typename F>
 __forceinline void mulBulkRestrict(F* __restrict__ dest,
                                    const F* __restrict__ src1,
                                    const F* __restrict__ src2, unsigned int n) {
-  const auto fm = F::getFastMod();  // Hoist Barrett/M-G constants into registers
-  for (unsigned int i = 0; i < n; ++i) {
-    dest[i].setRawVal(fm.mul(src1[i].rawVal(), src2[i].rawVal()));
+#ifdef __LP64__
+  if constexpr (is_goldilocks_field<F>::value) {
+    for (unsigned int i = 0; i < n; ++i) {
+      dest[i].setRawVal(GoldilocksMod::mul(src1[i].rawVal(), src2[i].rawVal()));
+    }
+    return;
+  } else
+#endif
+  {
+#if NTRP_HAS_AVX2_DISPATCH
+    using U = typename F::ubase_type;
+    if constexpr (std::is_same_v<U, uint32_t> &&
+                  sizeof(F) == sizeof(uint32_t)) {
+      const auto mont = F::getMontMod();
+      if (n >= 8 && avx2::isOddMod31(mont.m) && avx2::avx2Supported()) {
+        avx2::mulBulkAvx2(reinterpret_cast<uint32_t*>(dest),
+                          reinterpret_cast<const uint32_t*>(src1),
+                          reinterpret_cast<const uint32_t*>(src2), n, mont.m,
+                          mont.m_inv, mont.r2);
+        return;
+      }
+    }
+#endif
+    const auto fm = F::getFastMod();  // Hoist Barrett/M-G constants into registers
+    for (unsigned int i = 0; i < n; ++i) {
+      dest[i].setRawVal(fm.mul(src1[i].rawVal(), src2[i].rawVal()));
+    }
   }
 }
 
@@ -1055,57 +1291,121 @@ template <typename F>
 __forceinline void mulInPlaceRestrict(F* __restrict__ dest,
                                       const F* __restrict__ src,
                                       unsigned int n) {
-  const auto fm = F::getFastMod();
-  for (unsigned int i = 0; i < n; ++i) {
-    dest[i].setRawVal(fm.mul(dest[i].rawVal(), src[i].rawVal()));
+#ifdef __LP64__
+  if constexpr (is_goldilocks_field<F>::value) {
+    for (unsigned int i = 0; i < n; ++i) {
+      dest[i].setRawVal(GoldilocksMod::mul(dest[i].rawVal(), src[i].rawVal()));
+    }
+    return;
+  } else
+#endif
+  {
+#if NTRP_HAS_AVX2_DISPATCH
+    using U = typename F::ubase_type;
+    if constexpr (std::is_same_v<U, uint32_t> &&
+                  sizeof(F) == sizeof(uint32_t)) {
+      const auto mont = F::getMontMod();
+      if (n >= 8 && avx2::isOddMod31(mont.m) && avx2::avx2Supported()) {
+        avx2::mulInPlaceAvx2(reinterpret_cast<uint32_t*>(dest),
+                             reinterpret_cast<const uint32_t*>(src), n, mont.m,
+                             mont.m_inv, mont.r2);
+        return;
+      }
+    }
+#endif
+    const auto fm = F::getFastMod();
+    for (unsigned int i = 0; i < n; ++i) {
+      dest[i].setRawVal(fm.mul(dest[i].rawVal(), src[i].rawVal()));
+    }
   }
 }
 
 // __restrict__ kernel: dest[i] = src1[i] * sv (mod m).
-// Converts sv once to Montgomery form (sMont = sv * R mod m) so each element
-// multiply is a 6-instruction montMul producing standard-form results directly.
+// Uses Goldilocks 1-multiply reduction, 8-wide AVX2 vpmuludq Montgomery for
+// odd 31-bit primes, or hoisted scalar Montgomery REDC otherwise.
 template <typename F>
 __forceinline void mulScalarRestrict(F* __restrict__ dest,
                                      const F* __restrict__ src1,
                                      typename F::ubase_type sv,
                                      unsigned int n) {
-  using U = typename F::ubase_type;
-  const auto mont = F::getMontMod();
-  if (mont.isValid()) {
-    const U m = mont.m;
-    const U m_inv = mont.m_inv;
-    const U sMont = mont.toMont(sv);  // Pre-scale scalar by R once
+#ifdef __LP64__
+  if constexpr (is_goldilocks_field<F>::value) {
     for (unsigned int i = 0; i < n; ++i) {
-      // (src1[i] * (sv * R)) * R^{-1} == src1[i] * sv (mod m)
-      dest[i].setRawVal(MontMod<U>::mul(src1[i].rawVal(), sMont, m, m_inv));
+      dest[i].setRawVal(GoldilocksMod::mul(src1[i].rawVal(), sv));
     }
     return;
-  }
-  const auto fm = F::getFastMod();
-  for (unsigned int i = 0; i < n; ++i) {
-    dest[i].setRawVal(fm.mul(src1[i].rawVal(), sv));
+  } else
+#endif
+  {
+    using U = typename F::ubase_type;
+    const auto mont = F::getMontMod();
+    if (mont.isValid()) {
+      const U m = mont.m;
+      const U m_inv = mont.m_inv;
+      const U sMont = mont.toMont(sv);  // Pre-scale scalar by R once
+#if NTRP_HAS_AVX2_DISPATCH
+      if constexpr (std::is_same_v<U, uint32_t> &&
+                    sizeof(F) == sizeof(uint32_t)) {
+        if (n >= 8 && avx2::isOddMod31(m) && avx2::avx2Supported()) {
+          avx2::mulScalarAvx2(reinterpret_cast<uint32_t*>(dest),
+                              reinterpret_cast<const uint32_t*>(src1), sMont, n,
+                              m, m_inv);
+          return;
+        }
+      }
+#endif
+      for (unsigned int i = 0; i < n; ++i) {
+        // (src1[i] * (sv * R)) * R^{-1} == src1[i] * sv (mod m)
+        dest[i].setRawVal(MontMod<U>::mul(src1[i].rawVal(), sMont, m, m_inv));
+      }
+      return;
+    }
+    const auto fm = F::getFastMod();
+    for (unsigned int i = 0; i < n; ++i) {
+      dest[i].setRawVal(fm.mul(src1[i].rawVal(), sv));
+    }
   }
 }
 
-// __restrict__ kernel: dest[i] *= sv (mod m) in place with pre-scaled sMont.
+// __restrict__ kernel: dest[i] *= sv (mod m) in place.
 template <typename F>
 __forceinline void mulScalarInPlaceRestrict(F* __restrict__ dest,
                                             typename F::ubase_type sv,
                                             unsigned int n) {
-  using U = typename F::ubase_type;
-  const auto mont = F::getMontMod();
-  if (mont.isValid()) {
-    const U m = mont.m;
-    const U m_inv = mont.m_inv;
-    const U sMont = mont.toMont(sv);
+#ifdef __LP64__
+  if constexpr (is_goldilocks_field<F>::value) {
     for (unsigned int i = 0; i < n; ++i) {
-      dest[i].setRawVal(MontMod<U>::mul(dest[i].rawVal(), sMont, m, m_inv));
+      dest[i].setRawVal(GoldilocksMod::mul(dest[i].rawVal(), sv));
     }
     return;
-  }
-  const auto fm = F::getFastMod();
-  for (unsigned int i = 0; i < n; ++i) {
-    dest[i].setRawVal(fm.mul(dest[i].rawVal(), sv));
+  } else
+#endif
+  {
+    using U = typename F::ubase_type;
+    const auto mont = F::getMontMod();
+    if (mont.isValid()) {
+      const U m = mont.m;
+      const U m_inv = mont.m_inv;
+      const U sMont = mont.toMont(sv);
+#if NTRP_HAS_AVX2_DISPATCH
+      if constexpr (std::is_same_v<U, uint32_t> &&
+                    sizeof(F) == sizeof(uint32_t)) {
+        if (n >= 8 && avx2::isOddMod31(m) && avx2::avx2Supported()) {
+          avx2::mulScalarInPlaceAvx2(reinterpret_cast<uint32_t*>(dest), sMont,
+                                     n, m, m_inv);
+          return;
+        }
+      }
+#endif
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(MontMod<U>::mul(dest[i].rawVal(), sMont, m, m_inv));
+      }
+      return;
+    }
+    const auto fm = F::getFastMod();
+    for (unsigned int i = 0; i < n; ++i) {
+      dest[i].setRawVal(fm.mul(dest[i].rawVal(), sv));
+    }
   }
 }
 
@@ -1114,19 +1414,23 @@ __forceinline void mulScalarInPlaceRestrict(F* __restrict__ dest,
 /**
  * @brief Hoisted, __restrict__-annotated bulk array kernels for field types.
  *
- * For Field<uint32_t>, Field<uint64_t>, Field_uint<uint32_t, MOD>, and
- * Field_uint<uint64_t, MOD>, modulus parameters are hoisted into local
- * registers outside the loop to prevent strict-aliasing memory reloads.
- * Non-overlapping pointer ranges dispatch into __restrict__ helpers; aliased
- * ranges fall back to hoisted non-restrict loops. Other field types
- * (Field_uint2x, CRT, CRT2) fall back to standard field operators.
+ * Dispatches to:
+ *  - Specialized 1-multiply Goldilocks kernels for GoldilocksField.
+ *  - 8-wide AVX2 vpaddd/vpsubd/vpminud + vpmuludq Montgomery kernels for
+ *    31-bit/30-bit 32-bit primes (Field<uint32_t>, Field_uint<uint32_t, MOD>).
+ *  - Hoisted __restrict__ scalar FastMod/Montgomery kernels for full-width
+ *    32-bit and 64-bit single-prime fields.
+ *  - Standard field operators for composite fields (Field_uint2x, CRT, CRT2).
  */
 template <typename F>
 struct BulkOps {
+  static constexpr bool kUseFastRawKernel =
+      has_mont_kernel<F>::value || is_goldilocks_field<F>::value;
+
   // Elementwise addition: dest[i] = src1[i] + src2[i] for i in [0, n).
   static __forceinline void add(F* dest, const F* src1, const F* src2,
                                 unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       if (detail::rangesDisjoint(dest, src1, n) &&
           detail::rangesDisjoint(dest, src2, n)) {
         detail::addBulkRestrict(dest, src1, src2, n);
@@ -1144,7 +1448,7 @@ struct BulkOps {
   // Vector + scalar addition: dest[i] = src1[i] + scalar for i in [0, n).
   static __forceinline void addScalar(F* dest, const F* src1, const F& scalar,
                                       unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       const auto sv = scalar.rawVal();
       if (detail::rangesDisjoint(dest, src1, n)) {
         detail::addScalarRestrict(dest, src1, sv, n);
@@ -1161,7 +1465,7 @@ struct BulkOps {
 
   // In-place vector addition: dest[i] += src[i] for i in [0, n).
   static __forceinline void addInPlace(F* dest, const F* src, unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       if (detail::rangesDisjoint(dest, src, n)) {
         detail::addInPlaceRestrict(dest, src, n);
         return;
@@ -1187,7 +1491,7 @@ struct BulkOps {
   // Elementwise subtraction: dest[i] = src1[i] - src2[i] for i in [0, n).
   static __forceinline void sub(F* dest, const F* src1, const F* src2,
                                 unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       if (detail::rangesDisjoint(dest, src1, n) &&
           detail::rangesDisjoint(dest, src2, n)) {
         detail::subBulkRestrict(dest, src1, src2, n);
@@ -1205,7 +1509,7 @@ struct BulkOps {
   // Vector - scalar subtraction: dest[i] = src1[i] - scalar for i in [0, n).
   static __forceinline void subScalar(F* dest, const F* src1, const F& scalar,
                                       unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       const auto sv = scalar.rawVal();
       if (detail::rangesDisjoint(dest, src1, n)) {
         detail::subScalarRestrict(dest, src1, sv, n);
@@ -1222,7 +1526,7 @@ struct BulkOps {
 
   // In-place vector subtraction: dest[i] -= src[i] for i in [0, n).
   static __forceinline void subInPlace(F* dest, const F* src, unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       if (detail::rangesDisjoint(dest, src, n)) {
         detail::subInPlaceRestrict(dest, src, n);
         return;
@@ -1239,15 +1543,26 @@ struct BulkOps {
   // Elementwise multiplication: dest[i] = src1[i] * src2[i] for i in [0, n).
   static __forceinline void mul(F* dest, const F* src1, const F* src2,
                                 unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       if (detail::rangesDisjoint(dest, src1, n) &&
           detail::rangesDisjoint(dest, src2, n)) {
         detail::mulBulkRestrict(dest, src1, src2, n);
         return;
       }
-      const auto fm = F::getFastMod();
-      for (unsigned int i = 0; i < n; ++i) {
-        dest[i].setRawVal(fm.mul(src1[i].rawVal(), src2[i].rawVal()));
+#ifdef __LP64__
+      if constexpr (is_goldilocks_field<F>::value) {
+        for (unsigned int i = 0; i < n; ++i) {
+          dest[i].setRawVal(
+              GoldilocksMod::mul(src1[i].rawVal(), src2[i].rawVal()));
+        }
+        return;
+      } else
+#endif
+      {
+        const auto fm = F::getFastMod();
+        for (unsigned int i = 0; i < n; ++i) {
+          dest[i].setRawVal(fm.mul(src1[i].rawVal(), src2[i].rawVal()));
+        }
       }
     } else {
       for (unsigned int i = 0; i < n; ++i) dest[i] = src1[i] * src2[i];
@@ -1257,26 +1572,37 @@ struct BulkOps {
   // Vector * scalar multiplication: dest[i] = src1[i] * scalar for i in [0, n).
   static __forceinline void mulScalar(F* dest, const F* src1, const F& scalar,
                                       unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       const auto sv = scalar.rawVal();
       if (detail::rangesDisjoint(dest, src1, n)) {
         detail::mulScalarRestrict(dest, src1, sv, n);
         return;
       }
-      const auto mont = F::getMontMod();
-      if (mont.isValid()) {
-        using U = typename F::ubase_type;
-        const U m = mont.m;
-        const U m_inv = mont.m_inv;
-        const U sMont = mont.toMont(sv);
+#ifdef __LP64__
+      if constexpr (is_goldilocks_field<F>::value) {
         for (unsigned int i = 0; i < n; ++i) {
-          dest[i].setRawVal(MontMod<U>::mul(src1[i].rawVal(), sMont, m, m_inv));
+          dest[i].setRawVal(GoldilocksMod::mul(src1[i].rawVal(), sv));
         }
         return;
-      }
-      const auto fm = F::getFastMod();
-      for (unsigned int i = 0; i < n; ++i) {
-        dest[i].setRawVal(fm.mul(src1[i].rawVal(), sv));
+      } else
+#endif
+      {
+        const auto mont = F::getMontMod();
+        if (mont.isValid()) {
+          using U = typename F::ubase_type;
+          const U m = mont.m;
+          const U m_inv = mont.m_inv;
+          const U sMont = mont.toMont(sv);
+          for (unsigned int i = 0; i < n; ++i) {
+            dest[i].setRawVal(
+                MontMod<U>::mul(src1[i].rawVal(), sMont, m, m_inv));
+          }
+          return;
+        }
+        const auto fm = F::getFastMod();
+        for (unsigned int i = 0; i < n; ++i) {
+          dest[i].setRawVal(fm.mul(src1[i].rawVal(), sv));
+        }
       }
     } else {
       for (unsigned int i = 0; i < n; ++i) dest[i] = src1[i] * scalar;
@@ -1285,14 +1611,25 @@ struct BulkOps {
 
   // In-place vector multiplication: dest[i] *= src[i] for i in [0, n).
   static __forceinline void mulInPlace(F* dest, const F* src, unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       if (detail::rangesDisjoint(dest, src, n)) {
         detail::mulInPlaceRestrict(dest, src, n);
         return;
       }
-      const auto fm = F::getFastMod();
-      for (unsigned int i = 0; i < n; ++i) {
-        dest[i].setRawVal(fm.mul(dest[i].rawVal(), src[i].rawVal()));
+#ifdef __LP64__
+      if constexpr (is_goldilocks_field<F>::value) {
+        for (unsigned int i = 0; i < n; ++i) {
+          dest[i].setRawVal(
+              GoldilocksMod::mul(dest[i].rawVal(), src[i].rawVal()));
+        }
+        return;
+      } else
+#endif
+      {
+        const auto fm = F::getFastMod();
+        for (unsigned int i = 0; i < n; ++i) {
+          dest[i].setRawVal(fm.mul(dest[i].rawVal(), src[i].rawVal()));
+        }
       }
     } else {
       for (unsigned int i = 0; i < n; ++i) dest[i] *= src[i];
@@ -1302,7 +1639,7 @@ struct BulkOps {
   // In-place vector scaling: dest[i] *= scalar for i in [0, n).
   static __forceinline void mulScalarInPlace(F* dest, const F& scalar,
                                              unsigned int n) {
-    if constexpr (has_mont_kernel<F>::value) {
+    if constexpr (kUseFastRawKernel) {
       detail::mulScalarInPlaceRestrict(dest, scalar.rawVal(), n);
     } else {
       for (unsigned int i = 0; i < n; ++i) dest[i] *= scalar;
@@ -1325,6 +1662,33 @@ void batchInvert(F* elems, unsigned int n) {
     elems[0].invert();
     return;
   }
+
+#ifdef __LP64__
+  // Goldilocks fast path: 1-multiply GoldilocksMod::mul directly in standard
+  // form + branchless addition-chain GoldilocksMod::inv (zero Montgomery conv).
+  if constexpr (is_goldilocks_field<F>::value) {
+    constexpr unsigned int kStackCap = 256;
+    uint64_t stackPref[kStackCap];
+    boost::scoped_array<uint64_t> heapPref;
+    uint64_t* __restrict__ pref = stackPref;
+    if (n > kStackCap) {
+      heapPref.reset(new uint64_t[n]);
+      pref = heapPref.get();
+    }
+    pref[0] = elems[0].rawVal();
+    for (unsigned int i = 1; i < n; ++i) {
+      pref[i] = GoldilocksMod::mul(pref[i - 1], elems[i].rawVal());
+    }
+    uint64_t invProd = ModOp<uint64_t>::inv_unsigned(pref[n - 1], GoldilocksMod::P);
+    for (unsigned int i = n - 1; i > 0; --i) {
+      const uint64_t orig = elems[i].rawVal();
+      elems[i].setRawVal(GoldilocksMod::mul(invProd, pref[i - 1]));
+      invProd = GoldilocksMod::mul(invProd, orig);
+    }
+    elems[0].setRawVal(invProd);
+    return;
+  }
+#endif
 
   if constexpr (has_mont_kernel<F>::value) {
     using U = typename F::ubase_type;
@@ -1403,6 +1767,31 @@ void batchDivideInPlace(F* __restrict__ dest, const F* __restrict__ divs,
     dest[0] /= divs[0];
     return;
   }
+
+#ifdef __LP64__
+  if constexpr (is_goldilocks_field<F>::value) {
+    constexpr unsigned int kStackCap = 256;
+    uint64_t stackPref[kStackCap];
+    boost::scoped_array<uint64_t> heapPref;
+    uint64_t* __restrict__ pref = stackPref;
+    if (n > kStackCap) {
+      heapPref.reset(new uint64_t[n]);
+      pref = heapPref.get();
+    }
+    pref[0] = divs[0].rawVal();
+    for (unsigned int i = 1; i < n; ++i) {
+      pref[i] = GoldilocksMod::mul(pref[i - 1], divs[i].rawVal());
+    }
+    uint64_t invProd = ModOp<uint64_t>::inv_unsigned(pref[n - 1], GoldilocksMod::P);
+    for (unsigned int i = n - 1; i > 0; --i) {
+      const uint64_t invI = GoldilocksMod::mul(invProd, pref[i - 1]);
+      dest[i].setRawVal(GoldilocksMod::mul(dest[i].rawVal(), invI));
+      invProd = GoldilocksMod::mul(invProd, divs[i].rawVal());
+    }
+    dest[0].setRawVal(GoldilocksMod::mul(dest[0].rawVal(), invProd));
+    return;
+  }
+#endif
 
   if constexpr (has_mont_kernel<F>::value) {
     using U = typename F::ubase_type;

@@ -42,6 +42,7 @@ cc_library(
     name = "modular-x86",
     strip_include_prefix = "/src",
     hdrs = [
+        "avx2-mod32.h",
         "modular-x86.h",
     ],
     visibility = [

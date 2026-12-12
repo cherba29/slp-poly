@@ -8,6 +8,7 @@
 
 #include "math/field/Field_uint2x.h"
 #include "math/field/Field_uint.h"
+#include "math/field/GoldilocksField.h"
 #include "math/field/CRT.h"
 #include "math/field/CRT2.h"
 // clang-format on
@@ -104,6 +105,8 @@ typedef boost::mpl::list<
     math::field::Field_uint<uint32_t, math::Prime<uint32_t>::A>,
     math::field::Field_uint<uint32_t, math::Prime<uint32_t>::B>,
     math::field::Field_uint<uint32_t, math::Prime<uint32_t>::C>,
+    math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P31>,
+    math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P30>,
     math::field::Field_uint2x<uint32_t, math::Prime<uint32_t>::A,
                               math::Prime<uint32_t>::B>,
     math::field::Field<uint32_t>, math::field::CRT<uint32_t>,
@@ -113,6 +116,7 @@ typedef boost::mpl::list<
     math::field::Field_uint<uint64_t, math::Prime<uint64_t>::A>,
     math::field::Field_uint<uint64_t, math::Prime<uint64_t>::B>,
     math::field::Field_uint<uint64_t, math::Prime<uint64_t>::C>,
+    math::field::GoldilocksField,
     math::field::Field_uint2x<uint64_t, math::Prime<uint64_t>::A,
                               math::Prime<uint64_t>::B>,
     math::field::Field<uint64_t>, math::field::CRT<uint64_t>,

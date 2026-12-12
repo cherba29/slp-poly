@@ -57,6 +57,18 @@ items:
     display: CRT32
     value: CRT32
     id: 8
+  - name: P31
+    documentation: Hardcoded 31-bit NTT prime (2013265921, order 27) with AVX2 kernels
+    ifdef: FIELD_P31
+    display: P31
+    value: P31
+    id: 9
+  - name: P30
+    documentation: Hardcoded 30-bit NTT prime (998244353, order 23) with lazy AVX2 kernels
+    ifdef: FIELD_P30
+    display: P30
+    value: P30
+    id: 10
   - name: A64
     ifdef: FIELD_A64
     documentation: Hardcoded Highest FFT Order Largest 64 bit prime
@@ -105,6 +117,12 @@ items:
     display: CRT64
     value: CRT64
     id: 18
+  - name: GOLDILOCKS64
+    ifdef: FIELD_GOLDILOCKS64
+    documentation: Specialized 64-bit Goldilocks prime (2^64 - 2^32 + 1, order 32)
+    display: GOLDILOCKS64
+    value: GOLDILOCKS64
+    id: 19
 
   - name: UNKNOWN
     documentation: Default non-selection option

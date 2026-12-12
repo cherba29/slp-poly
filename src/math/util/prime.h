@@ -19,9 +19,15 @@ struct Prime {};
 
 template <>
 struct Prime<uint32_t> {
-  static uint32_t const A = 3221225473UL;  // order 30
-  static uint32_t const B = 3489660929UL;  // order 28
-  static uint32_t const C = 3892314113UL;  // order 27
+  static uint32_t const A = 3221225473UL;  // 3 * 2^30 + 1 (32-bit, order 30)
+  static uint32_t const B = 3489660929UL;  // 13 * 2^28 + 1 (32-bit, order 28)
+  static uint32_t const C = 3892314113UL;  // 29 * 2^27 + 1 (32-bit, order 27)
+  // Highest-order 31-bit NTT prime (< 2^31, BabyBear): enables 8-wide AVX2
+  // vpaddd/vpsubd/vpminud + vpmuludq Montgomery kernels without 32-bit overflow.
+  static constexpr uint32_t P31 = 2013265921UL;  // 15 * 2^27 + 1 (31-bit, order 27)
+  // Classic 30-bit NTT prime (< 2^30): additionally enables lazy [0, 2p)
+  // AVX2 Montgomery butterflies without per-butterfly conditional subtraction.
+  static constexpr uint32_t P30 = 998244353UL;  // 119 * 2^23 + 1 (30-bit, order 23)
 };
 
 // Extension ULL for 64-bit constants is compiler/system dependent
@@ -33,6 +39,10 @@ struct Prime<uint64_t> {
   static uint64_t const A = UINT64_C(15564440312192434177);  // order 59
   static uint64_t const B = UINT64_C(17726168133330272257);  // order 57
   static uint64_t const C = UINT64_C(13690942867206307841);  // order 57
+  // Goldilocks prime p = 2^64 - 2^32 + 1 (0xFFFFFFFF00000001, order 32):
+  // 2^64 == 2^32 - 1 (mod p) and 2^96 == -1 (mod p), enabling exact
+  // multiplication-free 128-bit reduction using shifts, adds, and subtracts.
+  static constexpr uint64_t GOLDILOCKS = UINT64_C(18446744069414584321);  // order 32
 };
 
 /**

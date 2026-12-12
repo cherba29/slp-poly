@@ -58,6 +58,14 @@ class Interpolation {
   int runC32(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
              util::MultiIndexMap* m);
 #endif
+#ifdef FIELD_P31
+  int runP31(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
+             util::MultiIndexMap* m);
+#endif
+#ifdef FIELD_P30
+  int runP30(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
+             util::MultiIndexMap* m);
+#endif
 #ifdef FIELD_AB32
   int runAB32(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
               util::MultiIndexMap* m);
@@ -105,6 +113,10 @@ class Interpolation {
 #ifdef FIELD_CRT64
   int runCRT64(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
                util::MultiIndexMap* m);
+#endif
+#ifdef FIELD_GOLDILOCKS64
+  int runGoldilocks64(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
+                      util::MultiIndexMap* m);
 #endif
 
   /**

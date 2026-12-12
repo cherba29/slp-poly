@@ -34,6 +34,12 @@ int FieldBenchmarks::run(util::MultiIndexMap* mmap) {
 #ifdef FIELD_C32
   runC32(mmap);
 #endif
+#ifdef FIELD_P31
+  runP31(mmap);
+#endif
+#ifdef FIELD_P30
+  runP30(mmap);
+#endif
 #ifdef FIELD_AB32
   runAB32(mmap);
 #endif
@@ -69,6 +75,9 @@ int FieldBenchmarks::run(util::MultiIndexMap* mmap) {
 #endif
 #ifdef FIELD_CRT64
   runCRT64(mmap);
+#endif
+#ifdef FIELD_GOLDILOCKS64
+  runGoldilocks64(mmap);
 #endif
   return 0;
 }

@@ -74,6 +74,25 @@ cc_library(
 )
 
 cc_library(
+    name = "goldilocks_field",
+    strip_include_prefix = "/src",
+    hdrs = [
+        "GoldilocksField.h",
+        "GoldilocksField-Impl.h",
+    ],
+    visibility = [
+        "//src/operation/field:__pkg__",
+        "//src/run:__pkg__",
+    ],
+    deps = [
+        "//src/math:base",
+        "//src/math/util:modular-x86",
+        "//src/math/util:random",
+        "//src/math/util:static",
+    ],
+)
+
+cc_library(
     name = "field_uint2x",
     strip_include_prefix = "/src",
     hdrs = [

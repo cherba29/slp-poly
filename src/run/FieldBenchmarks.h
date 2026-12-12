@@ -62,6 +62,12 @@ class FieldBenchmarks {
 #ifdef FIELD_C32
   int runC32(util::MultiIndexMap* m);
 #endif
+#ifdef FIELD_P31
+  int runP31(util::MultiIndexMap* m);
+#endif
+#ifdef FIELD_P30
+  int runP30(util::MultiIndexMap* m);
+#endif
 #ifdef FIELD_AB32
   int runAB32(util::MultiIndexMap* m);
 #endif
@@ -97,6 +103,9 @@ class FieldBenchmarks {
 #endif
 #ifdef FIELD_CRT64
   int runCRT64(util::MultiIndexMap* m);
+#endif
+#ifdef FIELD_GOLDILOCKS64
+  int runGoldilocks64(util::MultiIndexMap* m);
 #endif
 
   //! Calls run[FIELD] methods in sequence.

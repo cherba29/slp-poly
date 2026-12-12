@@ -3,19 +3,27 @@
 build --copt=-DFIELD_A32
 # build --copt=-DFIELD_B32
 # build --copt=-DFIELD_C32
+build --copt=-DFIELD_P31
+build --copt=-DFIELD_P30
 build --copt=-DFIELD_AB32
 # build --copt=-DFIELD_AC32
 # build --copt=-DFIELD_BC32
 build --copt=-DFIELD_A64
 # build --copt=-DFIELD_B64
 # build --copt=-DFIELD_C64
+build --copt=-DFIELD_GOLDILOCKS64
 build --copt=-DFIELD_AB64
-# build --copt=-DFIELD_AC64
-# build --copt=-DFIELD_BC64
+build --copt=-DFIELD_AC64
+build --copt=-DFIELD_BC64
 build --copt=-DFIELD_CRT32
 build --copt=-DFIELD_CRT64
 build --copt=-DFIELD_DYNAMIC32
 build --copt=-DFIELD_DYNAMIC64
+
+# Optional native-CPU release build configuration (--config=native).
+build:native -c opt
+build:native --copt=-O3
+build:native --copt=-march=native
 
 # clang built binary core dumps.
 # build --client_env=CC=clang

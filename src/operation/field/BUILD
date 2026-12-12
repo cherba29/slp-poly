@@ -36,6 +36,7 @@ cc_library(
         "//src/math/field:crt2",
         "//src/math/field:field_uint",
         "//src/math/field:field_uint2x",
+        "//src/math/field:goldilocks_field",
         "//src/math/field/util",
         "@boost//:mpl",
     ],
