@@ -6,7 +6,7 @@
  * algebra::PartialPolynomial.
  */
 
-#include "Polynomial.h"
+#include "algebra/Polynomial.h"
 #include "util/SmartAssert.h"
 
 #include <boost/function.hpp>

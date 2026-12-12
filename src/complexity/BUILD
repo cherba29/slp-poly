@@ -5,13 +5,14 @@ load("//third_party:cppenum.bzl", "gen_cppenum")
 gen_cppenum(
     enum_file = "AlgEnum.yaml",
     visibility = [
-        "//interp:__pkg__",
-        "//run:__pkg__",
+        "//src/interp:__pkg__",
+        "//src/run:__pkg__",
     ],
 )
 
 cc_library(
     name = "equation",
+    strip_include_prefix = "/src",
     srcs = [
         "Equation.cpp",
     ],
@@ -19,18 +20,19 @@ cc_library(
         "Equation.h",
     ],
     visibility = [
-        "//operation/eval:__pkg__",
-        "//operation/field:__pkg__",
-        "//operation/vandermonde:__pkg__",
-        "//run:__pkg__",
+        "//src/operation/eval:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/operation/vandermonde:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
-        "//util:log",
+        "//src/util:log",
     ],
 )
 
 cc_library(
     name = "estimator",
+    strip_include_prefix = "/src",
     srcs = [
         "Estimator.cpp",
     ],
@@ -38,13 +40,13 @@ cc_library(
         "Estimator.h",
     ],
     visibility = [
-        "//run:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
         ":tracker",
-        "//math:base",
-        "//math/numeric:svd",
-        "//util:log",
+        "//src/math:base",
+        "//src/math/numeric:svd",
+        "//src/util:log",
         "@boost//:function",
         "@boost//:smart_ptr",
     ],
@@ -52,6 +54,7 @@ cc_library(
 
 cc_library(
     name = "perf",
+    strip_include_prefix = "/src",
     srcs = [
         "Perf.cpp",
     ],
@@ -59,13 +62,13 @@ cc_library(
         "Perf.h",
     ],
     visibility = [
-        "//interp:__pkg__",
-        "//run:__pkg__",
+        "//src/interp:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
         ":estimator",
         ":tracker",
-        "//util:log",
+        "//src/util:log",
     ],
 )
 
@@ -80,29 +83,31 @@ cc_test(
     ],
     deps = [
         ":perf",
-        "//complexity:AlgEnum",
+        "//src/complexity:AlgEnum",
         "@boost//:test.so",
     ],
 )
 
 cc_library(
     name = "perf_alg",
+    strip_include_prefix = "/src",
     srcs = [
     ],
     hdrs = [
         "PerfAlg.h",
     ],
     visibility = [
-        "//interp:__pkg__",
+        "//src/interp:__pkg__",
     ],
     deps = [
         ":perf",
-        "//util:log",
+        "//src/util:log",
     ],
 )
 
 cc_library(
     name = "tracker",
+    strip_include_prefix = "/src",
     srcs = [
         "Tracker.cpp",
     ],
@@ -110,15 +115,15 @@ cc_library(
         "Tracker.h",
     ],
     visibility = [
-        "//operation/eval:__pkg__",
-        "//operation/field:__pkg__",
-        "//operation/vandermonde:__pkg__",
-        "//run:__pkg__",
+        "//src/operation/eval:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/operation/vandermonde:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
         ":equation",
-        "//math/numeric:svd",
-        "//util:log",
+        "//src/math/numeric:svd",
+        "//src/util:log",
         "@boost//:smart_ptr",
     ],
 )

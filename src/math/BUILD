@@ -3,19 +3,20 @@ load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
 cc_library(
     name = "base",
+    strip_include_prefix = "/src",
     hdrs = [
         "Base.h",
     ],
     visibility = [
-        "//complexity:__pkg__",
-        "//math/fft:__pkg__",
-        "//math/field:__pkg__",
-        "//math/field/util:__pkg__",
-        "//math/util:__pkg__",
-        "//operation/field:__pkg__",
-        "//operation/vandermonde:__pkg__",
-        "//run:__pkg__",
-        "//runprofile:__pkg__",
+        "//src/complexity:__pkg__",
+        "//src/math/fft:__pkg__",
+        "//src/math/field:__pkg__",
+        "//src/math/field/util:__pkg__",
+        "//src/math/util:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/operation/vandermonde:__pkg__",
+        "//src/run:__pkg__",
+        "//src/runprofile:__pkg__",
     ],
     deps = [
         "@boost//:static_assert",
@@ -33,7 +34,7 @@ cc_test(
     ],
     deps = [
         ":base",
-        "//operation/field:setup",
+        "//src/operation/field:setup",
         "@boost//:test.so",
     ],
 )
@@ -48,7 +49,7 @@ cc_test(
         "BOOST_TEST_DYN_LINK",
     ],
     deps = [
-        "//operation/field:setup",
+        "//src/operation/field:setup",
         "@boost//:test.so",
         "@boost//:timer",
     ],
@@ -64,8 +65,8 @@ cc_test(
         "BOOST_TEST_DYN_LINK",
     ],
     deps = [
-        "//math/util:modular-x86",
-        "//math/util:prime",
+        "//src/math/util:modular-x86",
+        "//src/math/util:prime",
         "@boost//:test.so",
     ],
 )
@@ -80,7 +81,7 @@ cc_test(
         "BOOST_TEST_DYN_LINK",
     ],
     deps = [
-        "//math/util:prime",
+        "//src/math/util:prime",
         "@boost//:test.so",
     ],
 )
@@ -95,9 +96,9 @@ cc_test(
         "BOOST_TEST_DYN_LINK",
     ],
     deps = [
-        "//math/vandermonde:fft_solver",
-        "//math/vandermonde:quad_solver",
-        "//operation/field:setup",
+        "//src/math/vandermonde:fft_solver",
+        "//src/math/vandermonde:quad_solver",
+        "//src/operation/field:setup",
         "@boost//:test.so",
     ],
 )

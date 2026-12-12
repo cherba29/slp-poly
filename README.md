@@ -50,10 +50,9 @@ CMake based build produces single executable `slp-poly`.
 
 #### Bazel
 
-1. `cd src`
-1.  `bazel build //:slp-poly`
-1. Test `python -m slp_poly_test`
-1. Run ` ./bazel-bin/slp-poly --benchmark -o benchmark.yaml`
+1. `bazel build //:slp-poly`
+1. `bazel test //...`
+1. Run `./bazel-bin/slp-poly --benchmark -o benchmark.yaml`
 
 #### CMake
 
@@ -69,19 +68,19 @@ CMake based build produces single executable `slp-poly`.
 ```
  bazel-bin/slp-poly \
    --level APPLICATION=trace \
-   --interpolate $PWD/try_out/csci6335-simple.slp \
+   --interpolate $PWD/src/try_out/csci6335-simple.slp \
    -w \
-   --output-file $PWD/try_out/csci6335-simple.slp.out \
-   --asmfile $PWD/try_out/csci6335-simple.slp.asm
+   --output-file $PWD/src/try_out/csci6335-simple.slp.out \
+   --asmfile $PWD/src/try_out/csci6335-simple.slp.asm
 ```
 
 ```
  bazel-bin/slp-poly \
    --level APPLICATION=trace \
-   --interpolate $PWD/try_out/csci6335-example.slp \
+   --interpolate $PWD/src/try_out/csci6335-example.slp \
    -w \
-   --output-file $PWD/try_out/csci6335-example.slp.out \
-   --asmfile $PWD/try_out/csci6335-example.slp.asm
+   --output-file $PWD/src/try_out/csci6335-example.slp.out \
+   --asmfile $PWD/src/try_out/csci6335-example.slp.asm
  ```
 
 ## Testing & Code Coverage
@@ -91,14 +90,12 @@ CMake based build produces single executable `slp-poly`.
 Run all unit and integration tests:
 
 ```bash
-cd src
 bazel test //...
 ```
 
 Run only C++ unit tests:
 
 ```bash
-cd src
 bazel test $(bazel query 'kind("cc_test", //...)')
 ```
 
@@ -107,10 +104,8 @@ bazel test $(bazel query 'kind("cc_test", //...)')
 To measure unit test coverage using Bazel and generate a combined LCOV report:
 
 ```bash
-cd src
-
 # Run coverage across all unit test targets and generate LCOV report
-bazel coverage --combined_report=lcov --instrumentation_filter="^//" $(bazel query 'kind("cc_test", //...)')
+bazel coverage --combined_report=lcov --instrumentation_filter="^//src/" $(bazel query 'kind("cc_test", //...)')
 
 # View coverage summary in the terminal
 lcov --summary $(bazel info output_path)/_coverage/_coverage_report.dat

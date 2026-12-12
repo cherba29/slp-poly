@@ -2,6 +2,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
     name = "prime",
+    strip_include_prefix = "/src",
     srcs = [
         "prime.cpp",
     ],
@@ -9,27 +10,28 @@ cc_library(
         "prime.h",
     ],
     visibility = [
-        "//interp:__pkg__",
-        "//math:__pkg__",
-        "//math/field:__pkg__",
-        "//run:__pkg__",
+        "//src/interp:__pkg__",
+        "//src/math:__pkg__",
+        "//src/math/field:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
         ":modular-x86",
         ":random",
-        "//math:base",
+        "//src/math:base",
         "@boost//:config",
     ],
 )
 
 cc_library(
     name = "random",
+    strip_include_prefix = "/src",
     hdrs = [
         "random.h",
     ],
     visibility = [
-        "//math/field:__pkg__",
-        "//run:__pkg__",
+        "//src/math/field:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
         "@boost//:random",
@@ -38,29 +40,31 @@ cc_library(
 
 cc_library(
     name = "modular-x86",
+    strip_include_prefix = "/src",
     hdrs = [
         "modular-x86.h",
     ],
     visibility = [
-        "//math:__pkg__",
-        "//math/fft:__pkg__",
-        "//math/field:__pkg__",
-        "//math/vandermonde:__pkg__",
+        "//src/math:__pkg__",
+        "//src/math/fft:__pkg__",
+        "//src/math/field:__pkg__",
+        "//src/math/vandermonde:__pkg__",
     ],
     deps = [
-        "//math:base",
-        "//util:smart_assert",
+        "//src/math:base",
+        "//src/util:smart_assert",
         "@boost//:smart_ptr",
     ],
 )
 
 cc_library(
     name = "static",
+    strip_include_prefix = "/src",
     hdrs = [
         "static.h",
     ],
     visibility = [
-        "//math/field:__pkg__",
+        "//src/math/field:__pkg__",
     ],
     deps = [
         "@boost//:static_assert",

@@ -4,29 +4,30 @@ load("//third_party:cppenum.bzl", "gen_cppenum")
 
 gen_cppenum(
     enum_file = "PrunningEnum.yaml",
-    visibility = ["//runprofile:__pkg__"],
+    visibility = ["//src/runprofile:__pkg__"],
 )
 
 gen_cppenum(
     enum_file = "UnivInterpEnum.yaml",
-    visibility = ["//runprofile:__pkg__"],
+    visibility = ["//src/runprofile:__pkg__"],
 )
 
 gen_cppenum(
     enum_file = "VandSolveTypeEnum.yaml",
     visibility = [
-        "//run:__pkg__",
-        "//runprofile:__pkg__",
+        "//src/run:__pkg__",
+        "//src/runprofile:__pkg__",
     ],
 )
 
 gen_cppenum(
     enum_file = "VarOrderEnum.yaml",
-    visibility = ["//runprofile:__pkg__"],
+    visibility = ["//src/runprofile:__pkg__"],
 )
 
 cc_library(
     name = "interpolator",
+    strip_include_prefix = "/src",
     srcs = [
         "Interpolator.cpp",
     ],
@@ -35,21 +36,21 @@ cc_library(
         "Interpolator-impl.h",
     ],
     visibility = [
-        "//run:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
         ":PrunningEnum",
         ":VarOrderEnum",
         ":newton",
         ":vand_solver_factory",
-        "//algebra:partial_polynomial",
-        "//algebra:polynomial",
-        "//complexity:perf",
-        "//eval:code_generator",
-        "//eval:univ_evaluator",
-        "//eval/util:instruction_max_degree",
-        "//math/util:prime",
-        "//util:timer",
+        "//src/algebra:partial_polynomial",
+        "//src/algebra:polynomial",
+        "//src/complexity:perf",
+        "//src/eval:code_generator",
+        "//src/eval:univ_evaluator",
+        "//src/eval/util:instruction_max_degree",
+        "//src/math/util:prime",
+        "//src/util:timer",
         "@boost//:smart_ptr",
         "@boost//:timer",
     ],
@@ -57,15 +58,16 @@ cc_library(
 
 cc_library(
     name = "newton",
+    strip_include_prefix = "/src",
     hdrs = [
         "Newton.h",
     ],
     visibility = [
-        "//run:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
-        "//algebra:polynomial",
-        "//util:log",
+        "//src/algebra:polynomial",
+        "//src/util:log",
     ],
 )
 
@@ -78,13 +80,14 @@ cc_test(
     ],
     deps = [
         ":newton",
-        "//operation/field:setup",
+        "//src/operation/field:setup",
         "@boost//:test.so",
     ],
 )
 
 cc_library(
     name = "vand_solver_factory",
+    strip_include_prefix = "/src",
     srcs = [
         "VandSolverFactory.cpp",
     ],
@@ -96,10 +99,10 @@ cc_library(
     ],
     deps = [
         ":VandSolveTypeEnum",
-        "//complexity:AlgEnum",
-        "//complexity:perf_alg",
-        "//math/vandermonde:fft_solver",
-        "//math/vandermonde:quad_solver",
-        "//math/vandermonde:solver",
+        "//src/complexity:AlgEnum",
+        "//src/complexity:perf_alg",
+        "//src/math/vandermonde:fft_solver",
+        "//src/math/vandermonde:quad_solver",
+        "//src/math/vandermonde:solver",
     ],
 )

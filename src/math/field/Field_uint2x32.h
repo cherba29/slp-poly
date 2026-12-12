@@ -432,6 +432,6 @@ class Field_uint2x32 {
 };
 }  // namespace math::field
 
-#include "Field_uint2x32-Impl.h"
+#include "math/field/Field_uint2x32-Impl.h"
 
 #endif  // NTRP_MATH_FIELD_UINT2X32_H_

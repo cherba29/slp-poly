@@ -8,8 +8,14 @@ def execute():
     raise Exception(f"{BUILD_WORKSPACE_DIRECTORY} not defined")
 
   build_workspace_dir = os.environ[BUILD_WORKSPACE_DIRECTORY]
+  src_dir = os.path.join(build_workspace_dir, "src")
+  scan_root = src_dir if os.path.isdir(src_dir) else build_workspace_dir
   file_paths = []
-  for root, subdirs, files in os.walk(build_workspace_dir):
+  for root, subdirs, files in os.walk(scan_root):
+    subdirs[:] = [
+        d for d in subdirs
+        if not d.startswith(".") and not d.startswith("bazel-")
+    ]
     for file in files:
       if os.path.splitext(file)[1] in (".cpp", ".h"):
         file_paths.append(os.path.join(root, file))

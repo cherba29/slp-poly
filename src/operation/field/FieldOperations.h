@@ -6,7 +6,7 @@
  *
  */
 
-#include "Operation.h"
+#include "operation/field/Operation.h"
 
 #include <stdexcept>
 

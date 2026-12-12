@@ -125,6 +125,6 @@ std::ostream& operator<<(std::ostream& os, const algebra::Polynomial<F>& p);
 
 }  // namespace algebra
 
-#include "Polynomial-impl.h"
+#include "algebra/Polynomial-impl.h"
 
 #endif  // NTRP_ALGEBRA_POLYNOMIAL_H

@@ -2,6 +2,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
     name = "algorithm",
+    strip_include_prefix = "/src",
     srcs = [
         "algorithm.cpp",
     ],
@@ -10,13 +11,13 @@ cc_library(
         "algorithm-impl.h",
     ],
     visibility = [
-        "//math/vandermonde:__pkg__",
+        "//src/math/vandermonde:__pkg__",
     ],
     deps = [
-        "//math:base",
-        "//math/util:modular-x86",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math:base",
+        "//src/math/util:modular-x86",
+        "//src/util:log",
+        "//src/util:smart_assert",
         "@boost//:smart_ptr",
     ],
 )

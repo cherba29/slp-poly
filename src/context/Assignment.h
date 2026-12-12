@@ -5,8 +5,8 @@
  * @file Assignment.h Definition of parsed context::Assignment class
  */
 
-#include "Statement.h"
-#include "Value.h"
+#include "context/Statement.h"
+#include "context/Value.h"
 
 #include <boost/shared_ptr.hpp>
 #include <string>

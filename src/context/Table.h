@@ -5,8 +5,8 @@
  * @file Table.h Definition of parsed context::Table class
  */
 
-#include "Processor.h"
-#include "Value.h"
+#include "context/Processor.h"
+#include "context/Value.h"
 
 #include <boost/shared_ptr.hpp>
 #include <map>

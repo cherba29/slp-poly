@@ -405,6 +405,6 @@ class Field_uint2x {
 };
 }  // namespace math::field
 
-#include "Field_uint2x-Impl.h"
+#include "math/field/Field_uint2x-Impl.h"
 
 #endif  // NTRP_MATH_FIELD_UINT2X_H_

@@ -528,6 +528,6 @@ __forceinline CRT2<U> operator/(const CRT2<U>& left, const CRT2<U>& right) {
 
 }  // namespace math::field
 
-#include "CRT2-Impl.h"
+#include "math/field/CRT2-Impl.h"
 
 #endif  // NTRP_MATH_FIELD_CRT2_H

@@ -47,5 +47,5 @@ class VandSolverFactory {
 
 }  // namespace interp
 
-#include "VandSolverFactory-impl.h"
+#include "interp/VandSolverFactory-impl.h"
 #endif  // NTRP_VAND_SOLVER_FACTORY_H

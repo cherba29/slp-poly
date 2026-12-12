@@ -6,7 +6,7 @@
  * @brief Implementation of quadratic vandermonde solver
  */
 
-#include "Solver.h"
+#include "math/vandermonde/Solver.h"
 
 namespace math::vandermonde {
 
@@ -36,6 +36,6 @@ class QuadSolver : public Solver<F> {
 
 }  // namespace math::vandermonde
 
-#include "QuadSolver-Impl.h"
+#include "math/vandermonde/QuadSolver-Impl.h"
 
 #endif  // NTRP_MATH_VANDERMONDE_QUAD_SOLVER_H

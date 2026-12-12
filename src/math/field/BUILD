@@ -2,93 +2,99 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
     name = "crt",
+    strip_include_prefix = "/src",
     hdrs = [
         "CRT.h",
         "CRT-Impl.h",
     ],
     visibility = [
-        "//operation/field:__pkg__",
-        "//run:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
-        "//math:base",
-        "//math/util:random",
+        "//src/math:base",
+        "//src/math/util:random",
     ],
 )
 
 cc_library(
     name = "crt2",
+    strip_include_prefix = "/src",
     hdrs = [
         "CRT2.h",
         "CRT2-Impl.h",
     ],
     visibility = [
-        "//operation/field:__pkg__",
-        "//run:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
-        "//math:base",
-        "//math/util:random",
+        "//src/math:base",
+        "//src/math/util:random",
     ],
 )
 
 cc_library(
     name = "field",
+    strip_include_prefix = "/src",
     hdrs = [
         "Field.h",
         "Field-Impl.h",
     ],
     visibility = [
-        "//operation/field:__pkg__",
-        "//run:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
-        "//math:base",
-        "//math/util:modular-x86",
-        "//math/util:prime",
-        "//math/util:random",
-        "//math/util:static",
+        "//src/math:base",
+        "//src/math/util:modular-x86",
+        "//src/math/util:prime",
+        "//src/math/util:random",
+        "//src/math/util:static",
     ],
 )
 
 cc_library(
     name = "field_uint",
+    strip_include_prefix = "/src",
     hdrs = [
         "Field_uint.h",
         "Field_uint-Impl.h",
     ],
     visibility = [
-        "//operation/field:__pkg__",
-        "//run:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
-        "//math:base",
-        "//math/util:modular-x86",
-        "//math/util:random",
-        "//math/util:static",
+        "//src/math:base",
+        "//src/math/util:modular-x86",
+        "//src/math/util:random",
+        "//src/math/util:static",
     ],
 )
 
 cc_library(
     name = "field_uint2x",
+    strip_include_prefix = "/src",
     hdrs = [
         "Field_uint2x.h",
         "Field_uint2x-Impl.h",
     ],
     visibility = [
-        "//operation/field:__pkg__",
-        "//run:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
-        "//math:base",
-        "//math/util:modular-x86",
-        "//math/util:random",
-        "//math/util:static",
+        "//src/math:base",
+        "//src/math/util:modular-x86",
+        "//src/math/util:random",
+        "//src/math/util:static",
     ],
 )
 
 cc_library(
     name = "field_uint2x32",
+    strip_include_prefix = "/src",
     hdrs = [
         "Field_uint2x32.h",
         "Field_uint2x32-Impl.h",
@@ -96,9 +102,9 @@ cc_library(
     visibility = [
     ],
     deps = [
-        "//math:base",
-        "//math/util:modular-x86",
-        "//math/util:random",
-        "//math/util:static",
+        "//src/math:base",
+        "//src/math/util:modular-x86",
+        "//src/math/util:random",
+        "//src/math/util:static",
     ],
 )

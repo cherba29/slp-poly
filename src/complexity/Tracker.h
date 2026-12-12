@@ -19,7 +19,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "Equation.h"
+#include "complexity/Equation.h"
 #include "util/log.h"
 //#include <boost/concept/assert.hpp>
 #include <map>

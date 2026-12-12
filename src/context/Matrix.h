@@ -5,8 +5,8 @@
  * @file Matrix.h Definition of parsed assignment class
  */
 
-#include "Integer.h"
-#include "Value.h"
+#include "context/Integer.h"
+#include "context/Value.h"
 
 #include <map>
 

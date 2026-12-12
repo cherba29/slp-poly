@@ -5,7 +5,7 @@
  * @file Driver.h Declaration of the maple::Driver class.
  */
 
-#include "Scanner.h"
+#include "context/maple/Scanner.h"
 #include "context/InterpContext.h"
 #include "context/context.h"
 

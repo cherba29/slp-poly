@@ -19,7 +19,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "Perf.h"
+#include "complexity/Perf.h"
 #include "util/log.h"
 
 namespace complexity {

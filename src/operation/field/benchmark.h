@@ -7,7 +7,7 @@
  *
  */
 
-#include "FieldOperations.h"
+#include "operation/field/FieldOperations.h"
 #include "complexity/Equation.h"
 #include "complexity/Tracker.h"
 #include "math/Base.h"

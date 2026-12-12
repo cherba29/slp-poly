@@ -6,7 +6,7 @@
  * @brief Implementation of Fast Fourier Vandermonde solver
  */
 
-#include "Solver.h"
+#include "math/vandermonde/Solver.h"
 
 namespace math::vandermonde {
 
@@ -124,6 +124,6 @@ class FFTSolver : public Solver<F> {
 
 }  // namespace math::vandermonde
 
-#include "FFTSolver-Impl.h"
+#include "math/vandermonde/FFTSolver-Impl.h"
 
 #endif  // NTRP_MATH_VANDERMONDE_FFT_SOLVER_H

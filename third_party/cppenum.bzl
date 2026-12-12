@@ -44,6 +44,8 @@ _gen_cppenum = rule(
 
 def gen_cppenum(enum_file, visibility = None):
     name = enum_file[:enum_file.rindex(".")]
+    pkg = native.package_name()
+    strip_prefix = "/src" if (pkg == "src" or pkg.startswith("src/")) else None
     _gen_cppenum(
         name = name + "_genfiles",
         enum_name = name,
@@ -57,6 +59,7 @@ def gen_cppenum(enum_file, visibility = None):
         srcs = [
             name + ".cpp",
         ],
+        strip_include_prefix = strip_prefix,
         visibility = visibility,
     )
     cc_test(

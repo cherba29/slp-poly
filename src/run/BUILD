@@ -2,6 +2,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
     name = "field_benchmarks",
+    strip_include_prefix = "/src",
     srcs = [
         "FieldBenchmarks.cpp",
     ],
@@ -12,35 +13,36 @@ cc_library(
         "//:__pkg__",
     ],
     deps = [
-        "//complexity:AlgEnum",
-        "//complexity:equation",
-        "//complexity:estimator",
-        "//complexity:perf",
-        "//math:base",
-        "//operation/field:benchmark",
-        "//operation/vandermonde:benchmark",
-        "//util:multi_index_map",
+        "//src/complexity:AlgEnum",
+        "//src/complexity:equation",
+        "//src/complexity:estimator",
+        "//src/complexity:perf",
+        "//src/math:base",
+        "//src/operation/field:benchmark",
+        "//src/operation/vandermonde:benchmark",
+        "//src/util:multi_index_map",
     ],
 )
 
 cc_library(
     name = "interpolation_def",
+    strip_include_prefix = "/src",
     hdrs = [
         "Interpolation.h",
     ],
     deps = [
-        "//complexity:AlgEnum",
-        "//complexity:perf",
-        "//eval:code_generator",
-        "//eval/util:instruction_counter",
-        "//interp:VandSolveTypeEnum",
-        "//interp:interpolator",
-        "//math/util:prime",
-        "//math/util:random",
-        "//operation/eval:benchmark",
-        "//operation/vandermonde:benchmark",
-        "//runprofile:interp_profile",
-        "//util:multi_index_map",
+        "//src/complexity:AlgEnum",
+        "//src/complexity:perf",
+        "//src/eval:code_generator",
+        "//src/eval/util:instruction_counter",
+        "//src/interp:VandSolveTypeEnum",
+        "//src/interp:interpolator",
+        "//src/math/util:prime",
+        "//src/math/util:random",
+        "//src/operation/eval:benchmark",
+        "//src/operation/vandermonde:benchmark",
+        "//src/runprofile:interp_profile",
+        "//src/util:multi_index_map",
         "@boost//:smart_ptr",
     ],
 )
@@ -80,10 +82,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -93,10 +95,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -106,10 +108,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -119,10 +121,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint2x",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint2x",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -132,10 +134,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint2x",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint2x",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -145,10 +147,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint2x",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint2x",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -158,10 +160,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:crt",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:crt",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -171,10 +173,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -184,10 +186,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -197,10 +199,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -210,10 +212,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -223,10 +225,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint2x",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint2x",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -236,10 +238,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint2x",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint2x",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -249,10 +251,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:field_uint2x",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:field_uint2x",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -262,10 +264,10 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field:crt",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field:crt",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )
 
@@ -275,9 +277,9 @@ cc_library(
     deps = [
         ":field_benchmarks",
         ":interpolation_def",
-        "//math/field",
-        "//math/util:prime",
-        "//util:log",
-        "//util:smart_assert",
+        "//src/math/field",
+        "//src/math/util:prime",
+        "//src/util:log",
+        "//src/util:smart_assert",
     ],
 )

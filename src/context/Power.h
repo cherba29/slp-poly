@@ -5,7 +5,7 @@
  * @file Power.h Definition of parsed context::Power class
  */
 
-#include "Value.h"
+#include "context/Value.h"
 
 #include <boost/shared_ptr.hpp>
 

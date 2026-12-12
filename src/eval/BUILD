@@ -4,50 +4,53 @@ load("//third_party:cppenum.bzl", "gen_cppenum")
 gen_cppenum(
     enum_file = "InstructionEnum.yaml",
     visibility = [
-        "//eval/util:__pkg__",
+        "//src/eval/util:__pkg__",
     ],
 )
 
 cc_library(
     name = "code_generator",
+    strip_include_prefix = "/src",
     hdrs = [
         "CodeGenerator.h",
         "CodeGenerator-Impl.h",
     ],
     visibility = [
-        "//interp:__pkg__",
-        "//run:__pkg__",
+        "//src/interp:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
-        "//context:interp_context",
-        "//context:printer",
-        "//eval/util:data_allocator",
-        "//eval/util:instruction_printer",
+        "//src/context:interp_context",
+        "//src/context:printer",
+        "//src/eval/util:data_allocator",
+        "//src/eval/util:instruction_printer",
     ],
 )
 
 cc_library(
     name = "evaluator",
+    strip_include_prefix = "/src",
     hdrs = [
         "Evaluator.h",
     ],
     visibility = [
-        "//operation/eval:__pkg__",
+        "//src/operation/eval:__pkg__",
     ],
     deps = [
         ":instruction",
-        "//eval/util:code_annotation",
-        "//math/field/util",
+        "//src/eval/util:code_annotation",
+        "//src/math/field/util",
     ],
 )
 
 cc_library(
     name = "instruction",
+    strip_include_prefix = "/src",
     hdrs = [
         "Instruction.h",
     ],
     visibility = [
-        "//eval/util:__pkg__",
+        "//src/eval/util:__pkg__",
     ],
     deps = [
         ":InstructionEnum",
@@ -56,11 +59,12 @@ cc_library(
 
 cc_library(
     name = "univ_evaluator",
+    strip_include_prefix = "/src",
     hdrs = [
         "UnivEvaluator.h",
     ],
     visibility = [
-        "//interp:__pkg__",
+        "//src/interp:__pkg__",
     ],
     deps = [
         ":evaluator",

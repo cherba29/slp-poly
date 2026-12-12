@@ -456,6 +456,6 @@ class Field_uint {
 
 }  // namespace math::field
 
-#include "Field_uint-Impl.h"
+#include "math/field/Field_uint-Impl.h"
 
 #endif  // NTRP_MATH_FIELD_UINT64_H_

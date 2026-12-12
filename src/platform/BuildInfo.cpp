@@ -1,4 +1,4 @@
-#include "platform/BuildInfo.h"
+#include "BuildInfo.h"
 
 namespace platform {
 

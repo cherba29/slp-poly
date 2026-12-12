@@ -5,8 +5,8 @@
  * @file Interpolator.h Definition of interp::Interpolator
  */
 
-#include "Newton.h"
-#include "VandSolverFactory.h"
+#include "interp/Newton.h"
+#include "interp/VandSolverFactory.h"
 #include "algebra/PartialPolynomial.h"
 #include "algebra/Polynomial.h"
 #include "interp/PrunningEnum.h"
@@ -122,6 +122,6 @@ class Interpolator {
 
 }  // namespace interp
 
-#include "Interpolator-impl.h"
+#include "interp/Interpolator-impl.h"
 
 #endif  // NTRP_INTERP_INTERPOLATOR_H

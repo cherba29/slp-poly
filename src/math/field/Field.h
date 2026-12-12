@@ -339,6 +339,6 @@ class Field {
 };
 }  // namespace math::field
 
-#include "Field-Impl.h"
+#include "math/field/Field-Impl.h"
 
 #endif /* INTERP_MATH_FIELD_H */

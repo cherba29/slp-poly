@@ -5,7 +5,7 @@
  * @file Integer.h Definition of parsed context::Integer class
  */
 
-#include "Value.h"
+#include "context/Value.h"
 
 #include <string>
 

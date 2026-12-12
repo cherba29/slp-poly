@@ -5,7 +5,7 @@
  * @file InterpContext.h Definition of parsed context class
  */
 
-#include "context.h"
+#include "context/context.h"
 #include "util/log.h"
 
 #include <sstream>

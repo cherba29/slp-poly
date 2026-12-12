@@ -8,6 +8,7 @@ gen_cppenum(enum_file = "FieldOptionEnum.yaml")
 
 cc_library(
     name = "interp_profile",
+    strip_include_prefix = "/src",
     srcs = [
         "InterpProfile.cpp",
     ],
@@ -15,16 +16,16 @@ cc_library(
         "InterpProfile.h",
     ],
     visibility = [
-        "//run:__pkg__",
+        "//src/run:__pkg__",
     ],
     deps = [
         ":FieldOptionEnum",
-        "//interp:PrunningEnum",
-        "//interp:UnivInterpEnum",
-        "//interp:VandSolveTypeEnum",
-        "//interp:VarOrderEnum",
-        "//math:base",
-        "//util:smart_assert",
+        "//src/interp:PrunningEnum",
+        "//src/interp:UnivInterpEnum",
+        "//src/interp:VandSolveTypeEnum",
+        "//src/interp:VarOrderEnum",
+        "//src/math:base",
+        "//src/util:smart_assert",
         "@boost//:algorithm",
         "@boost//:optional",
     ],
@@ -47,6 +48,7 @@ cc_test(
 
 cc_library(
     name = "runprofile",
+    strip_include_prefix = "/src",
     srcs = [
         "RunProfile.cpp",
     ],
@@ -55,12 +57,12 @@ cc_library(
     ],
     visibility = [
         "//:__pkg__",
-        "//runprofile/factory:__pkg__",
+        "//src/runprofile/factory:__pkg__",
     ],
     deps = [
         ":ActionEnum",
         ":interp_profile",
-        "//util:log",
+        "//src/util:log",
         "@boost//:optional",
     ],
 )
@@ -76,13 +78,14 @@ cc_test(
     ],
     deps = [
         ":runprofile",
-        "//runprofile/factory:command_line",
+        "//src/runprofile/factory:command_line",
         "@boost//:test.so",
     ],
 )
 
 cc_library(
     name = "util",
+    strip_include_prefix = "/src",
     hdrs = [
         "util.h",
     ],
@@ -91,7 +94,7 @@ cc_library(
     ],
     deps = [
         ":runprofile",
-        "//util:log",
-        "//util:multi_index_map",
+        "//src/util:log",
+        "//src/util:multi_index_map",
     ],
 )

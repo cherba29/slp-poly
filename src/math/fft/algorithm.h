@@ -174,6 +174,6 @@ class Fourier {
 
 }  // namespace math
 
-#include "algorithm-impl.h"
+#include "math/fft/algorithm-impl.h"
 
 #endif  // INTERP_MATH_FOURIER_H

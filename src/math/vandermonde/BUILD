@@ -2,47 +2,50 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
     name = "solver",
+    strip_include_prefix = "/src",
     hdrs = [
         "Solver.h",
     ],
     visibility = [
-        "//interp:__pkg__",
+        "//src/interp:__pkg__",
     ],
 )
 
 cc_library(
     name = "fft_solver",
+    strip_include_prefix = "/src",
     hdrs = [
         "FFTSolver.h",
         "FFTSolver-Impl.h",
     ],
     visibility = [
-        "//interp:__pkg__",
-        "//math:__pkg__",
-        "//operation/vandermonde:__pkg__",
+        "//src/interp:__pkg__",
+        "//src/math:__pkg__",
+        "//src/operation/vandermonde:__pkg__",
     ],
     deps = [
         ":solver",
-        "//math/fft:algorithm",
-        "//math/util:modular-x86",
-        "//util:smart_assert",
+        "//src/math/fft:algorithm",
+        "//src/math/util:modular-x86",
+        "//src/util:smart_assert",
     ],
 )
 
 cc_library(
     name = "quad_solver",
+    strip_include_prefix = "/src",
     hdrs = [
         "QuadSolver.h",
         "QuadSolver-Impl.h",
     ],
     visibility = [
-        "//interp:__pkg__",
-        "//math:__pkg__",
-        "//operation/vandermonde:__pkg__",
+        "//src/interp:__pkg__",
+        "//src/math:__pkg__",
+        "//src/operation/vandermonde:__pkg__",
     ],
     deps = [
         ":solver",
-        "//math/util:modular-x86",
+        "//src/math/util:modular-x86",
         "@boost//:smart_ptr",
     ],
 )

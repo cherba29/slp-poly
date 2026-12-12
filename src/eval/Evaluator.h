@@ -5,7 +5,7 @@
  * @file Evaluator.h Definition of parsed eval::Evaluator Value
  */
 
-#include "Instruction.h"
+#include "eval/Instruction.h"
 #include "eval/util/CodeAnnotation.h"
 #include "math/field/util/Field-Util.h"
 #include "util/log.h"

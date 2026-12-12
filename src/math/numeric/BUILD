@@ -2,6 +2,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
     name = "svd",
+    strip_include_prefix = "/src",
     srcs = [
         "svd.cpp",
     ],
@@ -9,6 +10,6 @@ cc_library(
         "svd.h",
     ],
     visibility = [
-        "//complexity:__pkg__",
+        "//src/complexity:__pkg__",
     ],
 )

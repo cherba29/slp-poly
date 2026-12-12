@@ -2,6 +2,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
     name = "command_line",
+    strip_include_prefix = "/src",
     srcs = [
         "CommandLine.cpp",
     ],
@@ -10,10 +11,10 @@ cc_library(
     ],
     visibility = [
         "//:__pkg__",
-        "//runprofile:__pkg__",
+        "//src/runprofile:__pkg__",
     ],
     deps = [
-        "//runprofile",
+        "//src/runprofile",
         "@boost//:algorithm",
         "@boost//:program_options",
         "@boost//:static_assert",

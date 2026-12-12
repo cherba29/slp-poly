@@ -5,7 +5,7 @@
  * @file Printer.h Definition of context::Printer class
  */
 
-#include "context.h"
+#include "context/context.h"
 
 #include <ostream>
 

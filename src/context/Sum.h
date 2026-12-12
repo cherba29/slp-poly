@@ -5,7 +5,7 @@
  * @file Sum.h Definition of parsed context::Addition class
  */
 
-#include "Value.h"
+#include "context/Value.h"
 #include "util/SmartAssert.h"
 
 #include <boost/shared_ptr.hpp>

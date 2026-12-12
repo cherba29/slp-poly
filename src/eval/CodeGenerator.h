@@ -10,9 +10,9 @@
 #include "context/context.h"
 //#include <interp/Interpolator.h>
 
-#include "Evaluator.h"
-#include "Instruction.h"
-#include "UnivEvaluator.h"
+#include "eval/Evaluator.h"
+#include "eval/Instruction.h"
+#include "eval/UnivEvaluator.h"
 #include "eval/util/CodeAnnotation.h"
 #include "eval/util/DataAllocator.h"
 
@@ -150,7 +150,7 @@ class CodeGenerator
 
 }  // namespace eval
 
-#include "CodeGenerator-Impl.h"
+#include "eval/CodeGenerator-Impl.h"
 
 #undef LOG_MODULE
 #endif  // NTRP_EVAL_CODEGENERATOR_H

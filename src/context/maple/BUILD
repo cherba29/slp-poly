@@ -15,9 +15,9 @@ cc_flex_bison_library(
         "//:__pkg__",
     ],
     deps = [
-        "//context",
-        "//context:interp_context",
-        "//util:log",
+        "//src/context",
+        "//src/context:interp_context",
+        "//src/util:log",
         "@boost//:smart_ptr",
     ],
 )

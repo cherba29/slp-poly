@@ -6,8 +6,8 @@
 //#endif // __STDC_CONSTANT_MACROS
 
 #include "math/Base.h"
-#include "modular-x86.h"
-#include "random.h"
+#include "math/util/modular-x86.h"
+#include "math/util/random.h"
 
 namespace math {
 

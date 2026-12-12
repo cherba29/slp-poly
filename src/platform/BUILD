@@ -3,6 +3,7 @@ load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
 cc_library(
     name = "platform",
+    strip_include_prefix = "/src",
     srcs = [
         "Platform.cpp",
     ],
@@ -19,6 +20,7 @@ cc_library(
 
 cc_library(
     name = "build_info",
+    strip_include_prefix = "/src",
     hdrs = [
         "BuildInfo.h",
     ],

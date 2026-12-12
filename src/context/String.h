@@ -5,8 +5,8 @@
  * @file String.h Definition of parsed context::String Value
  */
 
-#include "Processor.h"
-#include "Value.h"
+#include "context/Processor.h"
+#include "context/Value.h"
 
 #include <string>
 

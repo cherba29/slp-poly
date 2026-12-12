@@ -27,10 +27,13 @@ def cc_flex_bison_library(
         srcs = [bison_file],
         cmd = "bison %s -o $(@D)/%s $(location %s)" % (arg_adjust, cpp_out_file, bison_file),
     )
+    pkg = native.package_name()
+    strip_prefix = "/src" if (pkg == "src" or pkg.startswith("src/")) else None
     cc_library(
         name = name,
         hdrs = hdrs + [h_out_file, "stack.hh", "position.hh", "location.hh"],
         srcs = srcs + [cpp_out_file, flex_out_file],
+        strip_include_prefix = strip_prefix,
         deps = deps,
         visibility = visibility,
     )

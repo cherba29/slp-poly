@@ -8,34 +8,35 @@ gen_cppenum(
 
 gen_cppenum(
     enum_file = "LogLevelEnum.yaml",
-    visibility = ["//runprofile:__pkg__"],
+    visibility = ["//src/runprofile:__pkg__"],
 )
 
 gen_cppenum(
     enum_file = "LogModuleEnum.yaml",
-    visibility = ["//runprofile:__pkg__"],
+    visibility = ["//src/runprofile:__pkg__"],
 )
 
 gen_cppenum(
     enum_file = "LogTagEnum.yaml",
-    visibility = ["//runprofile:__pkg__"],
+    visibility = ["//src/runprofile:__pkg__"],
 )
 
 cc_library(
     name = "log",
+    strip_include_prefix = "/src",
     srcs = ["log.cpp"],
     hdrs = ["log.h"],
     visibility = [
         "//:__pkg__",
-        "//complexity:__pkg__",
-        "//context:__pkg__",
-        "//context/maple:__pkg__",
-        "//eval/util:__pkg__",
-        "//interp:__pkg__",
-        "//math/fft:__pkg__",
-        "//operation/field:__pkg__",
-        "//run:__pkg__",
-        "//runprofile:__pkg__",
+        "//src/complexity:__pkg__",
+        "//src/context:__pkg__",
+        "//src/context/maple:__pkg__",
+        "//src/eval/util:__pkg__",
+        "//src/interp:__pkg__",
+        "//src/math/fft:__pkg__",
+        "//src/operation/field:__pkg__",
+        "//src/run:__pkg__",
+        "//src/runprofile:__pkg__",
     ],
     deps = [
         ":LogLevelEnum",
@@ -50,12 +51,13 @@ cc_library(
 
 cc_library(
     name = "multi_index_map",
+    strip_include_prefix = "/src",
     srcs = ["MultiIndexMap.cpp"],
     hdrs = ["MultiIndexMap.h"],
     visibility = [
         "//:__pkg__",
-        "//run:__pkg__",
-        "//runprofile:__pkg__",
+        "//src/run:__pkg__",
+        "//src/runprofile:__pkg__",
     ],
     deps = [
         "@boost//:variant",
@@ -78,6 +80,7 @@ cc_test(
 
 cc_library(
     name = "smart_assert",
+    strip_include_prefix = "/src",
     srcs = [
         "SmartAssert.cpp",
     ],
@@ -85,14 +88,14 @@ cc_library(
         "SmartAssert.h",
     ],
     visibility = [
-        "//algebra:__pkg__",
-        "//context:__pkg__",
-        "//eval/util:__pkg__",
-        "//math/fft:__pkg__",
-        "//math/util:__pkg__",
-        "//math/vandermonde:__pkg__",
-        "//run:__pkg__",
-        "//runprofile:__pkg__",
+        "//src/algebra:__pkg__",
+        "//src/context:__pkg__",
+        "//src/eval/util:__pkg__",
+        "//src/math/fft:__pkg__",
+        "//src/math/util:__pkg__",
+        "//src/math/vandermonde:__pkg__",
+        "//src/run:__pkg__",
+        "//src/runprofile:__pkg__",
     ],
     deps = [
         ":LevelEnum",
@@ -115,6 +118,7 @@ cc_test(
 
 cc_library(
     name = "timer",
+    strip_include_prefix = "/src",
     srcs = [
         "Timer.cpp",
     ],
@@ -123,7 +127,7 @@ cc_library(
     ],
     visibility = [
         "//:__pkg__",
-        "//interp:__pkg__",
+        "//src/interp:__pkg__",
     ],
 )
 
