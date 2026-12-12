@@ -741,4 +741,99 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_det2p, F, FieldTypes)  {
   BOOST_TEST_MESSAGE("Computed Determinant " << dest2);
 }
 */
+// Verifies BulkOps (add/sub/mul, scalar, in-place, and self-aliased variants),
+// batchInvert, and batchDivideInPlace across both stack (<= 256) and heap
+// (> 256) batch sizes for every field implementation in math::FieldTypes.
+BOOST_AUTO_TEST_CASE_TEMPLATE(test_bulk_ops_and_batch_invert, F,
+                              math::FieldTypes) {
+  math::FieldFixture<F> f;
+  BOOST_CHECK(f);
+
+  const unsigned int sizes[] = {0, 1, 2, 17, 300};
+  for (unsigned int n : sizes) {
+    boost::scoped_array<F> a(new F[n + 1]);
+    boost::scoped_array<F> b(new F[n + 1]);
+    boost::scoped_array<F> out(new F[n + 1]);
+    boost::scoped_array<F> invs(new F[n + 1]);
+    F scalar;
+    scalar.invertableRandom();
+
+    for (unsigned int i = 0; i < n; ++i) {
+      a[i].invertableRandom();
+      b[i].invertableRandom();
+      invs[i] = a[i];
+    }
+
+    math::BulkOps<F>::add(out.get(), a.get(), b.get(), n);
+    for (unsigned int i = 0; i < n; ++i) BOOST_CHECK_EQUAL(out[i], a[i] + b[i]);
+
+    math::BulkOps<F>::addScalar(out.get(), a.get(), scalar, n);
+    for (unsigned int i = 0; i < n; ++i)
+      BOOST_CHECK_EQUAL(out[i], a[i] + scalar);
+
+    math::BulkOps<F>::sub(out.get(), a.get(), b.get(), n);
+    for (unsigned int i = 0; i < n; ++i) BOOST_CHECK_EQUAL(out[i], a[i] - b[i]);
+
+    math::BulkOps<F>::subScalar(out.get(), a.get(), scalar, n);
+    for (unsigned int i = 0; i < n; ++i)
+      BOOST_CHECK_EQUAL(out[i], a[i] - scalar);
+
+    math::BulkOps<F>::mul(out.get(), a.get(), b.get(), n);
+    for (unsigned int i = 0; i < n; ++i) BOOST_CHECK_EQUAL(out[i], a[i] * b[i]);
+
+    math::BulkOps<F>::mulScalar(out.get(), a.get(), scalar, n);
+    for (unsigned int i = 0; i < n; ++i)
+      BOOST_CHECK_EQUAL(out[i], a[i] * scalar);
+
+    // In-place & aliased operations
+    for (unsigned int i = 0; i < n; ++i) out[i] = a[i];
+    math::BulkOps<F>::addInPlace(out.get(), b.get(), n);
+    for (unsigned int i = 0; i < n; ++i) BOOST_CHECK_EQUAL(out[i], a[i] + b[i]);
+
+    math::BulkOps<F>::subInPlace(out.get(), b.get(), n);
+    for (unsigned int i = 0; i < n; ++i) BOOST_CHECK_EQUAL(out[i], a[i]);
+
+    math::BulkOps<F>::mulInPlace(out.get(), b.get(), n);
+    for (unsigned int i = 0; i < n; ++i) BOOST_CHECK_EQUAL(out[i], a[i] * b[i]);
+
+    math::BulkOps<F>::mulScalarInPlace(out.get(), scalar, n);
+    for (unsigned int i = 0; i < n; ++i)
+      BOOST_CHECK_EQUAL(out[i], a[i] * b[i] * scalar);
+
+    // Self-aliasing: dest == src1
+    for (unsigned int i = 0; i < n; ++i) out[i] = a[i];
+    math::BulkOps<F>::addInPlace(out.get(), out.get(), n);
+    for (unsigned int i = 0; i < n; ++i) BOOST_CHECK_EQUAL(out[i], a[i] + a[i]);
+
+    // Batch inversion (Montgomery's trick)
+    math::batchInvert<F>(invs.get(), n);
+    for (unsigned int i = 0; i < n; ++i) {
+      BOOST_CHECK_EQUAL(invs[i] * a[i], F(1));
+    }
+
+    // Batch division in place
+    for (unsigned int i = 0; i < n; ++i) out[i] = b[i];
+    math::batchDivideInPlace<F>(out.get(), a.get(), n);
+    for (unsigned int i = 0; i < n; ++i) {
+      BOOST_CHECK_EQUAL(out[i] * a[i], b[i]);
+    }
+  }
+}
+
+// Verifies Field<T>'s static FieldModParams struct is 64-byte cache-line aligned.
+BOOST_AUTO_TEST_CASE(test_field_mod_params_alignment) {
+  BOOST_CHECK_EQUAL(
+      reinterpret_cast<std::uintptr_t>(
+          &math::field::Field<uint32_t>::getModParams()) %
+          64u,
+      0u);
+#ifdef __LP64__
+  BOOST_CHECK_EQUAL(
+      reinterpret_cast<std::uintptr_t>(
+          &math::field::Field<uint64_t>::getModParams()) %
+          64u,
+      0u);
+#endif
+}
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <boost/scoped_array.hpp>
+#include <cstdint>
+#include <type_traits>
 
 namespace math {
 
@@ -673,6 +675,795 @@ class MultiMod {
     delete[] mods_;  // deletes both, mods and mixmuls
   }
 };
+
+/**
+ * @brief Montgomery multiplication context for odd moduli 3 <= m < 2^W.
+ *
+ * Uses the subtraction-based REDC variant with positive inverse
+ * m_inv = +m^{-1} mod 2^W:
+ *   T = a * b = T_hi * 2^W + T_lo
+ *   u = (T_lo * m_inv) mod 2^W
+ *   um_hi = (u * m) >> W
+ *   result = subNorm(T_hi, um_hi, m)
+ *
+ * Because 0 <= T_hi < m and 0 <= um_hi < m, this is exact and branchless for
+ * EVERY odd modulus up to 2^W - 1 (no m < 2^{W-1} restriction, no carry-out).
+ */
+template <typename UIntType>
+struct MontMod;
+
+template <>
+struct MontMod<uint32_t> {
+  uint32_t m;      // Odd modulus (0 marks an invalid/unsupported modulus)
+  uint32_t m_inv;  // Positive modular inverse: +m^{-1} mod 2^32
+  uint32_t r2;     // R^2 mod m = 2^64 mod m, used by toMont(x) = montMul(x, r2)
+  uint32_t one;    // Montgomery representation of 1: R mod m = 2^32 mod m
+
+  constexpr MontMod() : m(0), m_inv(0), r2(0), one(0) {}
+  constexpr MontMod(uint32_t mod, uint32_t inv, uint32_t r2v, uint32_t onev)
+      : m(mod), m_inv(inv), r2(r2v), one(onev) {}
+
+  // Returns true iff this context was initialized with a valid odd modulus >= 3.
+  constexpr bool isValid() const { return m != 0; }
+
+  // Precomputes Montgomery constants for an odd 32-bit modulus (constexpr for
+  // compile-time primes in Field_uint). Returns an invalid context for even m.
+  static constexpr MontMod fromModulus(uint32_t mod) {
+    if (mod < 3u || (mod & 1u) == 0u) {
+      return MontMod();
+    }
+    // Newton-Raphson / Hensel lifting: doubles accurate bits per iteration
+    // (1 -> 2 -> 4 -> 8 -> 16 -> 32 bits) to find inv with mod * inv == 1 (mod 2^32).
+    uint32_t inv = 1u;
+    for (int i = 0; i < 5; ++i) {
+      inv *= static_cast<uint32_t>(2u) - mod * inv;
+    }
+    const uint32_t onev =
+        static_cast<uint32_t>((static_cast<uint64_t>(1) << 32) % mod);
+    const uint32_t r2v =
+        static_cast<uint32_t>((static_cast<uint64_t>(onev) * onev) % mod);
+    return MontMod(mod, inv, r2v, onev);
+  }
+
+  // Returns 2^{-1} mod m = (m + 1) / 2 without overflow (valid for any odd m).
+  static constexpr uint32_t inv2(uint32_t mod) { return (mod >> 1) + 1u; }
+
+  // Computes Montgomery product a * b * 2^{-32} mod m in [0, m).
+  // Takes mod and inv by value so hot loops can keep them hoisted in registers.
+  static __forceinline uint32_t mul(uint32_t a, uint32_t b, uint32_t mod,
+                                    uint32_t inv) {
+    const uint64_t prod = static_cast<uint64_t>(a) * b;  // Full 64-bit product T
+    const uint32_t t_lo = static_cast<uint32_t>(prod);   // Low 32 bits of T
+    const uint32_t t_hi = static_cast<uint32_t>(prod >> 32);  // High 32 bits (< m)
+    // Choose u so (u * mod) has the exact same low 32 bits as T.
+    const uint32_t u = t_lo * inv;
+    // High 32 bits of u * mod (< m); low 32 bits cancel t_lo exactly.
+    const uint32_t um_hi =
+        static_cast<uint32_t>((static_cast<uint64_t>(u) * mod) >> 32);
+    // (T - u * mod) / 2^32 == t_hi - um_hi; branchless wrap into [0, m).
+    return subNorm(t_hi, um_hi, mod);
+  }
+
+  // Convenience overload using this instance's modulus and inverse.
+  __forceinline uint32_t mul(uint32_t a, uint32_t b) const {
+    return mul(a, b, m, m_inv);
+  }
+
+  // Converts standard residue x in [0, m) into Montgomery form (x * 2^32 mod m).
+  __forceinline uint32_t toMont(uint32_t x) const {
+    return mul(x, r2, m, m_inv);
+  }
+
+  // Converts Montgomery residue x = (v * 2^32 mod m) back to standard form v.
+  // Equivalent to mul(x, 1, mod, inv), where t_hi == 0 and t_lo == x.
+  static __forceinline uint32_t fromMont(uint32_t x, uint32_t mod,
+                                         uint32_t inv) {
+    const uint32_t u = x * inv;
+    const uint32_t um_hi =
+        static_cast<uint32_t>((static_cast<uint64_t>(u) * mod) >> 32);
+    return subNorm(static_cast<uint32_t>(0), um_hi, mod);
+  }
+
+  // Convenience overload using this instance's modulus and inverse.
+  __forceinline uint32_t fromMont(uint32_t x) const {
+    return fromMont(x, m, m_inv);
+  }
+};
+
+#ifdef __LP64__
+template <>
+struct MontMod<uint64_t> {
+  uint64_t m;      // Odd modulus (0 marks an invalid/unsupported modulus)
+  uint64_t m_inv;  // Positive modular inverse: +m^{-1} mod 2^64
+  uint64_t r2;     // R^2 mod m = 2^128 mod m, used by toMont(x) = montMul(x, r2)
+  uint64_t one;    // Montgomery representation of 1: R mod m = 2^64 mod m
+
+  constexpr MontMod() : m(0), m_inv(0), r2(0), one(0) {}
+  constexpr MontMod(uint64_t mod, uint64_t inv, uint64_t r2v, uint64_t onev)
+      : m(mod), m_inv(inv), r2(r2v), one(onev) {}
+
+  // Returns true iff this context was initialized with a valid odd modulus >= 3.
+  constexpr bool isValid() const { return m != 0; }
+
+  // Precomputes Montgomery constants for an odd 64-bit modulus (constexpr for
+  // compile-time primes in Field_uint). Returns an invalid context for even m.
+  static constexpr MontMod fromModulus(uint64_t mod) {
+    if (mod < 3u || (mod & 1u) == 0u) {
+      return MontMod();
+    }
+    // 6 Newton-Raphson iterations lift mod * inv == 1 from 1 bit to 64 bits.
+    uint64_t inv = 1u;
+    for (int i = 0; i < 6; ++i) {
+      inv *= static_cast<uint64_t>(2u) - mod * inv;
+    }
+    // Compute 2^64 mod m without 128-bit division: 2^64 - m == -m (mod 2^64).
+    const uint64_t onev = (static_cast<uint64_t>(0) - mod) % mod;
+    const uint64_t r2v =
+        static_cast<uint64_t>((static_cast<uint128_t>(onev) * onev) % mod);
+    return MontMod(mod, inv, r2v, onev);
+  }
+
+  // Returns 2^{-1} mod m = (m + 1) / 2 without overflow (valid for any odd m).
+  static constexpr uint64_t inv2(uint64_t mod) { return (mod >> 1) + 1u; }
+
+  // Computes Montgomery product a * b * 2^{-64} mod m in [0, m) using 6 x86-64
+  // instructions (mulq, imulq, mulq, subq, leaq, cmovcq) and zero branches.
+  static __forceinline uint64_t mul(uint64_t a, uint64_t b, uint64_t mod,
+                                    uint64_t inv) {
+    const uint128_t prod = static_cast<uint128_t>(a) * b;  // Full 128-bit T
+    const uint64_t t_lo = static_cast<uint64_t>(prod);     // Low 64 bits of T
+    const uint64_t t_hi = static_cast<uint64_t>(prod >> 64);  // High 64 bits (< m)
+    // Choose u so (u * mod) matches t_lo in the low 64 bits.
+    const uint64_t u = t_lo * inv;
+    // High 64 bits of u * mod (< m); low 64 bits cancel t_lo exactly.
+    const uint64_t um_hi =
+        static_cast<uint64_t>((static_cast<uint128_t>(u) * mod) >> 64);
+    // (T - u * mod) / 2^64 == t_hi - um_hi; branchless wrap into [0, m).
+    return subNorm(t_hi, um_hi, mod);
+  }
+
+  // Convenience overload using this instance's modulus and inverse.
+  __forceinline uint64_t mul(uint64_t a, uint64_t b) const {
+    return mul(a, b, m, m_inv);
+  }
+
+  // Converts standard residue x in [0, m) into Montgomery form (x * 2^64 mod m).
+  __forceinline uint64_t toMont(uint64_t x) const {
+    return mul(x, r2, m, m_inv);
+  }
+
+  // Converts Montgomery residue x = (v * 2^64 mod m) back to standard form v.
+  // Equivalent to mul(x, 1, mod, inv), where t_hi == 0 and t_lo == x.
+  static __forceinline uint64_t fromMont(uint64_t x, uint64_t mod,
+                                         uint64_t inv) {
+    const uint64_t u = x * inv;
+    const uint64_t um_hi =
+        static_cast<uint64_t>((static_cast<uint128_t>(u) * mod) >> 64);
+    return subNorm(static_cast<uint64_t>(0), um_hi, mod);
+  }
+
+  // Convenience overload using this instance's modulus and inverse.
+  __forceinline uint64_t fromMont(uint64_t x) const {
+    return fromMont(x, m, m_inv);
+  }
+};
+#endif  // __LP64__
+
+/**
+ * @brief Shoup's precomputed modular multiplication for a fixed multiplier w
+ *        modulo m (0 <= w < m < 2^W). Exact and branchless for all m < 2^W.
+ */
+template <typename UIntType>
+struct ShoupMul;
+
+template <>
+struct ShoupMul<uint32_t> {
+  uint32_t w;      // Fixed scalar multiplier in [0, m)
+  uint32_t w_pre;  // Precomputed scaled reciprocal: floor(w * 2^32 / m)
+  uint32_t m;      // Modulus
+
+  constexpr ShoupMul() : w(0), w_pre(0), m(0) {}
+  constexpr ShoupMul(uint32_t wv, uint32_t wp, uint32_t mod)
+      : w(wv), w_pre(wp), m(mod) {}
+
+  // Precomputes Shoup's reciprocal floor((scalar * 2^32) / mod) once for reuse.
+  static __forceinline ShoupMul fromScalar(uint32_t scalar, uint32_t mod) {
+    const uint32_t wp =
+        static_cast<uint32_t>((static_cast<uint64_t>(scalar) << 32) / mod);
+    return ShoupMul(scalar, wp, mod);
+  }
+
+  // Computes (x * w) mod m using Shoup's quotient estimate q in {true_q - 1, true_q}.
+  // Computing r in 64-bit avoids overflow even when m > 2^31 (where r < 2m < 2^33).
+  __forceinline uint32_t mul(uint32_t x) const {
+    const uint32_t q =
+        static_cast<uint32_t>((static_cast<uint64_t>(x) * w_pre) >> 32);
+    const uint64_t r =
+        static_cast<uint64_t>(x) * w - static_cast<uint64_t>(q) * m;
+    return static_cast<uint32_t>((r >= m) ? (r - m) : r);
+  }
+};
+
+#ifdef __LP64__
+template <>
+struct ShoupMul<uint64_t> {
+  uint64_t w;      // Fixed scalar multiplier in [0, m)
+  uint64_t w_pre;  // Precomputed scaled reciprocal: floor(w * 2^64 / m)
+  uint64_t m;      // Modulus
+
+  constexpr ShoupMul() : w(0), w_pre(0), m(0) {}
+  constexpr ShoupMul(uint64_t wv, uint64_t wp, uint64_t mod)
+      : w(wv), w_pre(wp), m(mod) {}
+
+  // Precomputes floor((scalar * 2^64) / mod) via a single hardware divq on
+  // x86-64 (safe because scalar < mod guarantees quotient < 2^64).
+  static __forceinline ShoupMul fromScalar(uint64_t scalar, uint64_t mod) {
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+    uint64_t q, rem;
+    // Divide (rdx:rax) = (scalar * 2^64 + 0) by mod; quotient returned in rax.
+    __asm__("divq %[m]"
+            : "=a"(q), "=d"(rem)
+            : "a"(static_cast<uint64_t>(0)), "d"(scalar), [m] "r"(mod));
+    return ShoupMul(scalar, q, mod);
+#else
+    const uint64_t wp =
+        static_cast<uint64_t>((static_cast<uint128_t>(scalar) << 64) / mod);
+    return ShoupMul(scalar, wp, mod);
+#endif
+  }
+
+  // Computes (x * w) mod m for any 64-bit modulus m < 2^64.
+  // Because m may exceed 2^63, t = x*w - q*m lies in [0, 2m) and can reach
+  // [2^64, 2m), so we keep the 128-bit difference and test t >= m via borrow.
+  __forceinline uint64_t mul(uint64_t x) const {
+    const uint64_t q =
+        static_cast<uint64_t>((static_cast<uint128_t>(x) * w_pre) >> 64);
+    const uint128_t t = static_cast<uint128_t>(x) * w -
+                        static_cast<uint128_t>(q) * m;  // Exact in [0, 2m)
+    const uint64_t t_lo = static_cast<uint64_t>(t);
+    const uint64_t t_hi = static_cast<uint64_t>(t >> 64);  // 0 or 1
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+    uint64_t diff = t_lo;
+    uint64_t hi = t_hi;
+    uint64_t res = t_lo;
+    // 128-bit subtract (hi:diff) -= m; CF == 0 iff t >= m, selecting diff = t - m.
+    __asm__("subq %[m], %[diff]\n\t"
+            "sbbq $0, %[hi]\n\t"
+            "cmovncq %[diff], %[res]"
+            : [diff] "+&r"(diff), [hi] "+&r"(hi), [res] "+&r"(res)
+            : [m] "r"(m)
+            : "cc");
+    return res;
+#else
+    return (t >= m) ? static_cast<uint64_t>(t - m) : t_lo;
+#endif
+  }
+};
+#endif  // __LP64__
+
+/**
+ * @brief Trait detecting single-prime field types that expose raw values and
+ *        a Montgomery / FastMod context for hoisted bulk & FFT/Vandermonde
+ *        kernels (Field<uint32_t>, Field<uint64_t>, Field_uint<U, MOD>).
+ */
+template <typename F, typename = void>
+struct has_mont_kernel : std::false_type {};
+
+template <typename F>
+struct has_mont_kernel<F, std::void_t<decltype(F::kHasMontKernel)>>
+    : std::integral_constant<bool, F::kHasMontKernel> {};
+
+namespace detail {
+
+// Returns true iff [a, a + n) and [b, b + n) do not overlap in memory,
+// allowing safe dispatch into __restrict__-qualified kernels without UB.
+template <typename T>
+__forceinline bool rangesDisjoint(const T* a, const T* b, unsigned int n) {
+  const std::uintptr_t pa = reinterpret_cast<std::uintptr_t>(a);
+  const std::uintptr_t pb = reinterpret_cast<std::uintptr_t>(b);
+  const std::uintptr_t bytes = static_cast<std::uintptr_t>(n) * sizeof(T);
+  return (pa + bytes <= pb) || (pb + bytes <= pa);
+}
+
+// __restrict__ kernel: dest[i] = src1[i] + src2[i] (mod m) with hoisted m.
+template <typename F>
+__forceinline void addBulkRestrict(F* __restrict__ dest,
+                                   const F* __restrict__ src1,
+                                   const F* __restrict__ src2, unsigned int n) {
+  using U = typename F::ubase_type;
+  const U m = F::getModulus();  // Hoist modulus into a register outside the loop
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(addNorm(src1[i].rawVal(), src2[i].rawVal(), m));
+  }
+}
+
+// __restrict__ kernel: dest[i] += src[i] (mod m) for disjoint dest and src.
+template <typename F>
+__forceinline void addInPlaceRestrict(F* __restrict__ dest,
+                                      const F* __restrict__ src,
+                                      unsigned int n) {
+  using U = typename F::ubase_type;
+  const U m = F::getModulus();
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(addNorm(dest[i].rawVal(), src[i].rawVal(), m));
+  }
+}
+
+// __restrict__ kernel: dest[i] = src1[i] + sv (mod m) for disjoint dest/src1.
+template <typename F>
+__forceinline void addScalarRestrict(F* __restrict__ dest,
+                                     const F* __restrict__ src1,
+                                     typename F::ubase_type sv,
+                                     unsigned int n) {
+  using U = typename F::ubase_type;
+  const U m = F::getModulus();
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(addNorm(src1[i].rawVal(), sv, m));
+  }
+}
+
+// __restrict__ kernel: dest[i] = src1[i] - src2[i] (mod m) with hoisted m.
+template <typename F>
+__forceinline void subBulkRestrict(F* __restrict__ dest,
+                                   const F* __restrict__ src1,
+                                   const F* __restrict__ src2, unsigned int n) {
+  using U = typename F::ubase_type;
+  const U m = F::getModulus();
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(subNorm(src1[i].rawVal(), src2[i].rawVal(), m));
+  }
+}
+
+// __restrict__ kernel: dest[i] -= src[i] (mod m) for disjoint dest and src.
+template <typename F>
+__forceinline void subInPlaceRestrict(F* __restrict__ dest,
+                                      const F* __restrict__ src,
+                                      unsigned int n) {
+  using U = typename F::ubase_type;
+  const U m = F::getModulus();
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(subNorm(dest[i].rawVal(), src[i].rawVal(), m));
+  }
+}
+
+// __restrict__ kernel: dest[i] = src1[i] - sv (mod m) for disjoint dest/src1.
+template <typename F>
+__forceinline void subScalarRestrict(F* __restrict__ dest,
+                                     const F* __restrict__ src1,
+                                     typename F::ubase_type sv,
+                                     unsigned int n) {
+  using U = typename F::ubase_type;
+  const U m = F::getModulus();
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(subNorm(src1[i].rawVal(), sv, m));
+  }
+}
+
+// __restrict__ kernel: dest[i] = src1[i] * src2[i] (mod m) with hoisted FastMod.
+template <typename F>
+__forceinline void mulBulkRestrict(F* __restrict__ dest,
+                                   const F* __restrict__ src1,
+                                   const F* __restrict__ src2, unsigned int n) {
+  const auto fm = F::getFastMod();  // Hoist Barrett/M-G constants into registers
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(fm.mul(src1[i].rawVal(), src2[i].rawVal()));
+  }
+}
+
+// __restrict__ kernel: dest[i] *= src[i] (mod m) for disjoint dest and src.
+template <typename F>
+__forceinline void mulInPlaceRestrict(F* __restrict__ dest,
+                                      const F* __restrict__ src,
+                                      unsigned int n) {
+  const auto fm = F::getFastMod();
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(fm.mul(dest[i].rawVal(), src[i].rawVal()));
+  }
+}
+
+// __restrict__ kernel: dest[i] = src1[i] * sv (mod m).
+// Converts sv once to Montgomery form (sMont = sv * R mod m) so each element
+// multiply is a 6-instruction montMul producing standard-form results directly.
+template <typename F>
+__forceinline void mulScalarRestrict(F* __restrict__ dest,
+                                     const F* __restrict__ src1,
+                                     typename F::ubase_type sv,
+                                     unsigned int n) {
+  using U = typename F::ubase_type;
+  const auto mont = F::getMontMod();
+  if (mont.isValid()) {
+    const U m = mont.m;
+    const U m_inv = mont.m_inv;
+    const U sMont = mont.toMont(sv);  // Pre-scale scalar by R once
+    for (unsigned int i = 0; i < n; ++i) {
+      // (src1[i] * (sv * R)) * R^{-1} == src1[i] * sv (mod m)
+      dest[i].setRawVal(MontMod<U>::mul(src1[i].rawVal(), sMont, m, m_inv));
+    }
+    return;
+  }
+  const auto fm = F::getFastMod();
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(fm.mul(src1[i].rawVal(), sv));
+  }
+}
+
+// __restrict__ kernel: dest[i] *= sv (mod m) in place with pre-scaled sMont.
+template <typename F>
+__forceinline void mulScalarInPlaceRestrict(F* __restrict__ dest,
+                                            typename F::ubase_type sv,
+                                            unsigned int n) {
+  using U = typename F::ubase_type;
+  const auto mont = F::getMontMod();
+  if (mont.isValid()) {
+    const U m = mont.m;
+    const U m_inv = mont.m_inv;
+    const U sMont = mont.toMont(sv);
+    for (unsigned int i = 0; i < n; ++i) {
+      dest[i].setRawVal(MontMod<U>::mul(dest[i].rawVal(), sMont, m, m_inv));
+    }
+    return;
+  }
+  const auto fm = F::getFastMod();
+  for (unsigned int i = 0; i < n; ++i) {
+    dest[i].setRawVal(fm.mul(dest[i].rawVal(), sv));
+  }
+}
+
+}  // namespace detail
+
+/**
+ * @brief Hoisted, __restrict__-annotated bulk array kernels for field types.
+ *
+ * For Field<uint32_t>, Field<uint64_t>, Field_uint<uint32_t, MOD>, and
+ * Field_uint<uint64_t, MOD>, modulus parameters are hoisted into local
+ * registers outside the loop to prevent strict-aliasing memory reloads.
+ * Non-overlapping pointer ranges dispatch into __restrict__ helpers; aliased
+ * ranges fall back to hoisted non-restrict loops. Other field types
+ * (Field_uint2x, CRT, CRT2) fall back to standard field operators.
+ */
+template <typename F>
+struct BulkOps {
+  // Elementwise addition: dest[i] = src1[i] + src2[i] for i in [0, n).
+  static __forceinline void add(F* dest, const F* src1, const F* src2,
+                                unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      if (detail::rangesDisjoint(dest, src1, n) &&
+          detail::rangesDisjoint(dest, src2, n)) {
+        detail::addBulkRestrict(dest, src1, src2, n);
+        return;
+      }
+      const auto m = F::getModulus();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(addNorm(src1[i].rawVal(), src2[i].rawVal(), m));
+      }
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] = src1[i] + src2[i];
+    }
+  }
+
+  // Vector + scalar addition: dest[i] = src1[i] + scalar for i in [0, n).
+  static __forceinline void addScalar(F* dest, const F* src1, const F& scalar,
+                                      unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      const auto sv = scalar.rawVal();
+      if (detail::rangesDisjoint(dest, src1, n)) {
+        detail::addScalarRestrict(dest, src1, sv, n);
+        return;
+      }
+      const auto m = F::getModulus();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(addNorm(src1[i].rawVal(), sv, m));
+      }
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] = src1[i] + scalar;
+    }
+  }
+
+  // In-place vector addition: dest[i] += src[i] for i in [0, n).
+  static __forceinline void addInPlace(F* dest, const F* src, unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      if (detail::rangesDisjoint(dest, src, n)) {
+        detail::addInPlaceRestrict(dest, src, n);
+        return;
+      }
+      const auto m = F::getModulus();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(addNorm(dest[i].rawVal(), src[i].rawVal(), m));
+      }
+    } else {
+      // Copy element first when dest == src because Field_uint2x::operator+=
+      // mutates *this before reading right and fails on self-aliasing.
+      if (dest == src) {
+        for (unsigned int i = 0; i < n; ++i) {
+          const F tmp = src[i];
+          dest[i] += tmp;
+        }
+      } else {
+        for (unsigned int i = 0; i < n; ++i) dest[i] += src[i];
+      }
+    }
+  }
+
+  // Elementwise subtraction: dest[i] = src1[i] - src2[i] for i in [0, n).
+  static __forceinline void sub(F* dest, const F* src1, const F* src2,
+                                unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      if (detail::rangesDisjoint(dest, src1, n) &&
+          detail::rangesDisjoint(dest, src2, n)) {
+        detail::subBulkRestrict(dest, src1, src2, n);
+        return;
+      }
+      const auto m = F::getModulus();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(subNorm(src1[i].rawVal(), src2[i].rawVal(), m));
+      }
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] = src1[i] - src2[i];
+    }
+  }
+
+  // Vector - scalar subtraction: dest[i] = src1[i] - scalar for i in [0, n).
+  static __forceinline void subScalar(F* dest, const F* src1, const F& scalar,
+                                      unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      const auto sv = scalar.rawVal();
+      if (detail::rangesDisjoint(dest, src1, n)) {
+        detail::subScalarRestrict(dest, src1, sv, n);
+        return;
+      }
+      const auto m = F::getModulus();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(subNorm(src1[i].rawVal(), sv, m));
+      }
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] = src1[i] - scalar;
+    }
+  }
+
+  // In-place vector subtraction: dest[i] -= src[i] for i in [0, n).
+  static __forceinline void subInPlace(F* dest, const F* src, unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      if (detail::rangesDisjoint(dest, src, n)) {
+        detail::subInPlaceRestrict(dest, src, n);
+        return;
+      }
+      const auto m = F::getModulus();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(subNorm(dest[i].rawVal(), src[i].rawVal(), m));
+      }
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] -= src[i];
+    }
+  }
+
+  // Elementwise multiplication: dest[i] = src1[i] * src2[i] for i in [0, n).
+  static __forceinline void mul(F* dest, const F* src1, const F* src2,
+                                unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      if (detail::rangesDisjoint(dest, src1, n) &&
+          detail::rangesDisjoint(dest, src2, n)) {
+        detail::mulBulkRestrict(dest, src1, src2, n);
+        return;
+      }
+      const auto fm = F::getFastMod();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(fm.mul(src1[i].rawVal(), src2[i].rawVal()));
+      }
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] = src1[i] * src2[i];
+    }
+  }
+
+  // Vector * scalar multiplication: dest[i] = src1[i] * scalar for i in [0, n).
+  static __forceinline void mulScalar(F* dest, const F* src1, const F& scalar,
+                                      unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      const auto sv = scalar.rawVal();
+      if (detail::rangesDisjoint(dest, src1, n)) {
+        detail::mulScalarRestrict(dest, src1, sv, n);
+        return;
+      }
+      const auto mont = F::getMontMod();
+      if (mont.isValid()) {
+        using U = typename F::ubase_type;
+        const U m = mont.m;
+        const U m_inv = mont.m_inv;
+        const U sMont = mont.toMont(sv);
+        for (unsigned int i = 0; i < n; ++i) {
+          dest[i].setRawVal(MontMod<U>::mul(src1[i].rawVal(), sMont, m, m_inv));
+        }
+        return;
+      }
+      const auto fm = F::getFastMod();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(fm.mul(src1[i].rawVal(), sv));
+      }
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] = src1[i] * scalar;
+    }
+  }
+
+  // In-place vector multiplication: dest[i] *= src[i] for i in [0, n).
+  static __forceinline void mulInPlace(F* dest, const F* src, unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      if (detail::rangesDisjoint(dest, src, n)) {
+        detail::mulInPlaceRestrict(dest, src, n);
+        return;
+      }
+      const auto fm = F::getFastMod();
+      for (unsigned int i = 0; i < n; ++i) {
+        dest[i].setRawVal(fm.mul(dest[i].rawVal(), src[i].rawVal()));
+      }
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] *= src[i];
+    }
+  }
+
+  // In-place vector scaling: dest[i] *= scalar for i in [0, n).
+  static __forceinline void mulScalarInPlace(F* dest, const F& scalar,
+                                             unsigned int n) {
+    if constexpr (has_mont_kernel<F>::value) {
+      detail::mulScalarInPlaceRestrict(dest, scalar.rawVal(), n);
+    } else {
+      for (unsigned int i = 0; i < n; ++i) dest[i] *= scalar;
+    }
+  }
+};
+
+/**
+ * @brief Batch in-place inversion using Montgomery's trick:
+ *        replaces elems[0..n-1] with elems[i]^{-1} using 1 field inversion
+ *        and O(n) multiplications. Caller must ensure all elements have an
+ *        inverse.
+ */
+template <typename F>
+void batchInvert(F* elems, unsigned int n) {
+  if (n == 0) {
+    return;
+  }
+  if (n == 1) {
+    elems[0].invert();
+    return;
+  }
+
+  if constexpr (has_mont_kernel<F>::value) {
+    using U = typename F::ubase_type;
+    const auto mont = F::getMontMod();
+    if (mont.isValid()) {
+      const U m = mont.m;
+      const U m_inv = mont.m_inv;
+      const U r2 = mont.r2;
+
+      // Avoid heap allocation for common small/medium batch sizes.
+      constexpr unsigned int kStackCap = 256;
+      U stackPref[kStackCap];
+      boost::scoped_array<U> heapPref;
+      U* __restrict__ pref = stackPref;
+      if (n > kStackCap) {
+        heapPref.reset(new U[n]);
+        pref = heapPref.get();
+      }
+
+      // Forward sweep: overwrite elems[i] temporarily with E_i = e_i * R mod m,
+      // and build Montgomery prefix products pref[i] = (e_0 * ... * e_i) * R.
+      U e0 = MontMod<U>::mul(elems[0].rawVal(), r2, m, m_inv);
+      elems[0].setRawVal(e0);
+      pref[0] = e0;
+      for (unsigned int i = 1; i < n; ++i) {
+        const U ei = MontMod<U>::mul(elems[i].rawVal(), r2, m, m_inv);
+        elems[i].setRawVal(ei);
+        pref[i] = MontMod<U>::mul(pref[i - 1], ei, m, m_inv);
+      }
+
+      // Single field inversion on the total product (converted back to standard form).
+      // Keeping invProd in standard form avoids a final fromMont pass below.
+      const U totalStd = MontMod<U>::fromMont(pref[n - 1], m, m_inv);
+      U invProd = ModOp<U>::inv_unsigned(totalStd, m);
+
+      // Backward sweep: at step i, invProd == (e_0 * ... * e_i)^{-1} (standard).
+      // Multiplying by Montgomery-form pref[i-1] or E_i cancels R and yields
+      // standard-form e_i^{-1} and updated invProd == (e_0 * ... * e_{i-1})^{-1}.
+      for (unsigned int i = n - 1; i > 0; --i) {
+        const U ei = elems[i].rawVal();
+        elems[i].setRawVal(MontMod<U>::mul(invProd, pref[i - 1], m, m_inv));
+        invProd = MontMod<U>::mul(invProd, ei, m, m_inv);
+      }
+      elems[0].setRawVal(invProd);
+      return;
+    }
+  }
+
+  // Generic Montgomery's trick for non-Montgomery fields (Field_uint2x, CRT, CRT2).
+  boost::scoped_array<F> pref(new F[n]);
+  pref[0] = elems[0];
+  for (unsigned int i = 1; i < n; ++i) {
+    pref[i] = pref[i - 1] * elems[i];
+  }
+  F invProd = pref[n - 1].getInverse();
+  for (unsigned int i = n - 1; i > 0; --i) {
+    F orig = elems[i];
+    elems[i] = invProd * pref[i - 1];
+    invProd *= orig;
+  }
+  elems[0] = invProd;
+}
+
+/**
+ * @brief Batch in-place elementwise division dest[i] /= divs[i] for i=0..n-1
+ *        using Montgomery's trick (1 field inversion + O(n) multiplications).
+ *        Caller must ensure all divs[i].hasInverse() and dest != divs.
+ */
+template <typename F>
+void batchDivideInPlace(F* __restrict__ dest, const F* __restrict__ divs,
+                        unsigned int n) {
+  if (n == 0) {
+    return;
+  }
+  if (n == 1) {
+    dest[0] /= divs[0];
+    return;
+  }
+
+  if constexpr (has_mont_kernel<F>::value) {
+    using U = typename F::ubase_type;
+    const auto mont = F::getMontMod();
+    if (mont.isValid()) {
+      const U m = mont.m;
+      const U m_inv = mont.m_inv;
+      const U r2 = mont.r2;
+
+      // Single scratch buffer partitioned into pref[0..n-1] and eMont[0..n-1].
+      constexpr unsigned int kStackCap = 256;
+      U stackBuf[kStackCap * 2];
+      boost::scoped_array<U> heapBuf;
+      U* buf = stackBuf;
+      if (n > kStackCap) {
+        heapBuf.reset(new U[n * 2]);
+        buf = heapBuf.get();
+      }
+      U* __restrict__ pref = buf;
+      U* __restrict__ eMont = buf + n;
+
+      // Forward sweep: convert divisors to Montgomery form and compute prefixes.
+      eMont[0] = MontMod<U>::mul(divs[0].rawVal(), r2, m, m_inv);
+      pref[0] = eMont[0];
+      for (unsigned int i = 1; i < n; ++i) {
+        const U ei = MontMod<U>::mul(divs[i].rawVal(), r2, m, m_inv);
+        eMont[i] = ei;
+        pref[i] = MontMod<U>::mul(pref[i - 1], ei, m, m_inv);
+      }
+
+      // Single inversion, lifted into Montgomery form so invIMont = divs[i]^{-1} * R
+      // and montMul(dest[i], invIMont) yields standard-form dest[i] / divs[i] directly.
+      const U totalStd = MontMod<U>::fromMont(pref[n - 1], m, m_inv);
+      U invProdMont =
+          MontMod<U>::mul(ModOp<U>::inv_unsigned(totalStd, m), r2, m, m_inv);
+
+      // Backward sweep: recover each divs[i]^{-1} * R and scale dest[i] in place.
+      for (unsigned int i = n - 1; i > 0; --i) {
+        const U invIMont = MontMod<U>::mul(invProdMont, pref[i - 1], m, m_inv);
+        dest[i].setRawVal(MontMod<U>::mul(dest[i].rawVal(), invIMont, m, m_inv));
+        invProdMont = MontMod<U>::mul(invProdMont, eMont[i], m, m_inv);
+      }
+      dest[0].setRawVal(
+          MontMod<U>::mul(dest[0].rawVal(), invProdMont, m, m_inv));
+      return;
+    }
+  }
+
+  // Generic Montgomery's trick for non-Montgomery fields (Field_uint2x, CRT, CRT2).
+  boost::scoped_array<F> pref(new F[n]);
+  pref[0] = divs[0];
+  for (unsigned int i = 1; i < n; ++i) {
+    pref[i] = pref[i - 1] * divs[i];
+  }
+  F invProd = pref[n - 1].getInverse();
+  for (unsigned int i = n - 1; i > 0; --i) {
+    dest[i] *= invProd * pref[i - 1];
+    invProd *= divs[i];
+  }
+  dest[0] *= invProd;
+}
 
 }  // namespace math
 #endif  // NTRP_MATH_MODULAR_X86_H

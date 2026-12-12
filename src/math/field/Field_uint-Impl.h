@@ -219,9 +219,9 @@ template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::multiply(
     Field_uint<UIntType, MOD>* dest, const Field_uint<UIntType, MOD>* src1,
     const Field_uint<UIntType, MOD>* src2, int n) {
-  Field_uint<UIntType, MOD>* last = dest + n;
-  for (; dest != last; ++dest, ++src1, ++src2) {
-    dest->val_ = math::mulConst<UIntType, MOD>(src1->val_, src2->val_);
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::mul(dest, src1, src2,
+                                                  static_cast<unsigned int>(n));
   }
 }
 
@@ -230,9 +230,9 @@ template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::multiply(
     Field_uint<UIntType, MOD>* dest, const Field_uint<UIntType, MOD>* src1,
     const Field_uint<UIntType, MOD>& src2, int n) {
-  Field_uint<UIntType, MOD>* last = dest + n;
-  for (; dest != last; ++dest, ++src1) {
-    dest->val_ = math::mulConst<UIntType, MOD>(src1->val_, src2.val_);
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::mulScalar(
+        dest, src1, src2, static_cast<unsigned int>(n));
   }
 }
 //*****************************************************************************
@@ -240,9 +240,9 @@ template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::multiply(
     Field_uint<UIntType, MOD>* dest, const Field_uint<UIntType, MOD>* src1,
     int n) {
-  Field_uint<UIntType, MOD>* last = dest + n;
-  for (; dest != last; ++dest, ++src1) {
-    dest->val_ = math::mulConst<UIntType, MOD>(dest->val_, src1->val_);
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::mulInPlace(
+        dest, src1, static_cast<unsigned int>(n));
   }
 }
 
@@ -258,9 +258,9 @@ template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::add(
     Field_uint<UIntType, MOD>* dest, const Field_uint<UIntType, MOD>* src1,
     const Field_uint<UIntType, MOD>* src2, int n) {
-  Field_uint<UIntType, MOD>* last = dest + n;
-  for (; dest != last; ++dest, ++src1, ++src2) {
-    dest->val_ = math::addNorm(src1->val_, src2->val_, MOD);
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::add(dest, src1, src2,
+                                                  static_cast<unsigned int>(n));
   }
 }
 //*****************************************************************************
@@ -268,27 +268,21 @@ template <typename UIntType, UIntType MOD>
 __forceinline void Field_uint<UIntType, MOD>::add(
     Field_uint<UIntType, MOD>* dest, const Field_uint<UIntType, MOD>* src1,
     const Field_uint<UIntType, MOD>& src2, int n) {
-  Field_uint<UIntType, MOD>* last = dest + n;
-  for (; dest != last; ++dest, ++src1) {
-    dest->val_ = math::addNorm(src1->val_, src2.val_, MOD);
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::addScalar(
+        dest, src1, src2, static_cast<unsigned int>(n));
   }
 }
 //*****************************************************************************
-// template <typename UIntType, UIntType MOD> __forceinline
-// void Field_uint<UIntType,MOD>::add(Field_uint<UIntType,MOD>* dest,
-//                                   const Field_uint<UIntType,MOD>* src1,
-//                                   int n) {
-//  Field_uint<UIntType,MOD>* last = dest + n;
-//	for (; dest != last; ++dest, ++src1) {
-//    dest->val_ = MOD - val_; // negate
-//    if (dest->val_ > src->val_) {
-//	    dest->val_ -= src1->val_;
-//	    dest->val_ = MOD - val_; // negate
-//    } else {
-//	    dest->val_ = src1->val_ - val_;
-//    }
-//  }
-//}
+template <typename UIntType, UIntType MOD>
+__forceinline void Field_uint<UIntType, MOD>::add(
+    Field_uint<UIntType, MOD>* dest, const Field_uint<UIntType, MOD>* src1,
+    int n) {
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::addInPlace(
+        dest, src1, static_cast<unsigned int>(n));
+  }
+}
 
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
@@ -298,19 +292,30 @@ __forceinline void Field_uint<UIntType, MOD>::subtract(Field_uint* dest,
   dest->val_ = math::subNorm(src1.val_, src2.val_, MOD);
 }
 //*****************************************************************************
-// template <typename UIntType, UIntType MOD> __forceinline
-// void Field_uint<UIntType,MOD>::subtract(Field_uint* dest,
-//                                        const Field_uint* src1,
-//                                        const Field_uint* src2, int n) {
-//  Field_uint<UIntType,MOD>* last = dest + n;
-//	for (; dest != last; ++dest, ++src1, ++src2) {
-//    if (src1->val_ >= src2->val_) {
-//	    dest->val_ = src1->val_ - src2->val_;
-//    } else {
-//	    dest->val_ = MOD - (src2->val_ - src1->val_);
-//    }
-//  }
-//}
+template <typename UIntType, UIntType MOD>
+__forceinline void Field_uint<UIntType, MOD>::subtract(
+    Field_uint* dest, const Field_uint* src1, const Field_uint* src2, int n) {
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::sub(dest, src1, src2,
+                                                  static_cast<unsigned int>(n));
+  }
+}
+template <typename UIntType, UIntType MOD>
+__forceinline void Field_uint<UIntType, MOD>::subtract(
+    Field_uint* dest, const Field_uint* src1, const Field_uint& src2, int n) {
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::subScalar(
+        dest, src1, src2, static_cast<unsigned int>(n));
+  }
+}
+template <typename UIntType, UIntType MOD>
+__forceinline void Field_uint<UIntType, MOD>::subtract(
+    Field_uint* dest, const Field_uint* src1, int n) {
+  if (n > 0) {
+    math::BulkOps<Field_uint<UIntType, MOD>>::subInPlace(
+        dest, src1, static_cast<unsigned int>(n));
+  }
+}
 
 //*****************************************************************************
 template <typename UIntType, UIntType MOD>
@@ -379,22 +384,39 @@ __forceinline Field_uint<UIntType, MOD>* Field_uint<UIntType, MOD>::allocSq2p(
 
 template <typename UIntType, UIntType MOD>
 Field_uint<UIntType, MOD> Field_uint<UIntType, MOD>::primRoots[
-    // fourier_order<Field_uint<UIntType,MOD>::sbase_type,MOD>::ORDER
     sizeof(Field_uint<UIntType, MOD>::sbase_type) * 8];
 
 template <typename UIntType, UIntType MOD>
 Field_uint<UIntType, MOD> Field_uint<UIntType, MOD>::primRootInvs[
-    // fourier_order<Field_uint<UIntType,MOD>::sbase_type,MOD>::ORDER
     sizeof(Field_uint<UIntType, MOD>::sbase_type) * 8];
+
+template <typename UIntType, UIntType MOD>
+typename Field_uint<UIntType, MOD>::ubase_type
+    Field_uint<UIntType, MOD>::primRootsMont[
+        sizeof(Field_uint<UIntType, MOD>::sbase_type) * 8];
+
+template <typename UIntType, UIntType MOD>
+typename Field_uint<UIntType, MOD>::ubase_type
+    Field_uint<UIntType, MOD>::primRootInvsMont[
+        sizeof(Field_uint<UIntType, MOD>::sbase_type) * 8];
 
 template <typename UIntType, UIntType MOD>
 bool Field_uint<UIntType, MOD>::init() {
   if (!Field_uint<UIntType, MOD>::initialized) {
-    computePrimitiveRoots<Field_uint<UIntType, MOD> >(
-        Field_uint<UIntType, MOD>(-1), primRoots, primRootInvs,
-        sizeof(Field_uint<UIntType, MOD>::sbase_type) * 8
-        // fourier_order<Field_uint<UIntType,MOD>::sbase_type,MOD>::ORDER
-    );
+    constexpr unsigned int kMaxOrder =
+        sizeof(Field_uint<UIntType, MOD>::sbase_type) * 8;
+    const unsigned int order = computePrimitiveRoots<Field_uint<UIntType, MOD> >(
+        Field_uint<UIntType, MOD>(-1), primRoots, primRootInvs, kMaxOrder);
+    // Pre-scale primitive roots and their inverses by R mod MOD once so FFT
+    // butterflies can multiply standard residues via 6-instruction montMul.
+    constexpr auto mont = math::MontMod<ubase_type>::fromModulus(MOD);
+    if constexpr (mont.isValid()) {
+      for (unsigned int i = 0; i < order; ++i) {
+        primRootsMont[i] = mont.toMont(primRoots[i].rawVal());
+        primRootInvsMont[i] = mont.toMont(primRootInvs[i].rawVal());
+      }
+    }
+    Field_uint<UIntType, MOD>::initialized = true;
   }
   return true;
 }

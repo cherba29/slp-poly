@@ -118,7 +118,7 @@ class FFTSolver : public Solver<F> {
  private:
   unsigned int size_;    /**< size_ number of values to solve for */
   unsigned int logsize_; /**< size_ < 2^logsize_ */
-  F* scalars_;           /**< \f$\alpha_i\f$ above */
+  F* scalars_;           /**< Pre-inverted \f$\alpha_i^{-1}\f$ (batch-inverted in ctor) */
   F** subprods_;
 };
 

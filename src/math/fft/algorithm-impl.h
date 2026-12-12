@@ -10,11 +10,137 @@
  */
 
 #include "math/Base.h"
+#include "math/util/modular-x86.h"
 #include "util/SmartAssert.h"
 
 #include <boost/scoped_array.hpp>
 
 namespace math::fft {
+
+namespace detail {
+
+/**
+ * @brief Computes (2^{-logsize}) * R mod m in Montgomery form via binary
+ *        exponentiation of 2^{-1} = (m + 1) / 2, replacing an expensive
+ *        Extended Euclidean inversion in math::fft::inverse.
+ */
+template <typename F>
+__forceinline typename F::ubase_type invPow2Mont(
+    unsigned int logsize, const math::MontMod<typename F::ubase_type>& mont) {
+  using U = typename F::ubase_type;
+  const U m = mont.m;
+  const U m_inv = mont.m_inv;
+  // Base = (2^{-1}) * R mod m; acc starts at Montgomery 1 (R mod m).
+  U base = mont.toMont(math::MontMod<U>::inv2(m));
+  U acc = mont.one;
+  unsigned int e = logsize;
+  while (e) {
+    if (e & 1u) {
+      acc = math::MontMod<U>::mul(acc, base, m, m_inv);
+    }
+    e >>= 1u;
+    if (e) {
+      base = math::MontMod<U>::mul(base, base, m, m_inv);
+    }
+  }
+  return acc;  // (2^{-logsize}) * R mod m
+}
+
+/**
+ * @brief Cache-friendly Montgomery radix-2 DIT butterflies.
+ *        Input and output elements remain in standard [0, m) form; rootsMont
+ *        holds primitive roots in Montgomery form (root * R mod m), so each
+ *        montMul(twiddle_mont, val_std) directly yields twiddle * val mod m.
+ */
+template <typename F>
+void butterfliesMont(unsigned int logsize,
+                     const typename F::ubase_type* __restrict__ rootsMont,
+                     F* __restrict__ result,
+                     const math::MontMod<typename F::ubase_type>& mont) {
+  using U = typename F::ubase_type;
+  const unsigned int size = 1u << logsize;
+  // Hoist modulus constants into registers for the entire FFT.
+  const U m = mont.m;
+  const U m_inv = mont.m_inv;
+  const U oneMont = mont.one;
+
+  // Stage l = 0 (spread = 1): twiddle is 1, so only add/sub on adjacent pairs.
+  for (unsigned int i = 0; i < size; i += 2) {
+    const U u = result[i].rawVal();
+    const U v = result[i + 1].rawVal();
+    result[i].setRawVal(math::addNorm(u, v, m));
+    result[i + 1].setRawVal(math::subNorm(u, v, m));
+  }
+  if (logsize < 2) {
+    return;
+  }
+
+  // Stage l = 1 (spread = 2): only one non-trivial twiddle w1 (kept in a
+  // register), touching 4 contiguous elements per iteration.
+  {
+    const U w1 = rootsMont[1];
+    for (unsigned int i = 0; i < size; i += 4) {
+      // j = 0 butterfly (twiddle == 1, no multiply)
+      const U u0 = result[i].rawVal();
+      const U v0 = result[i + 2].rawVal();
+      result[i].setRawVal(math::addNorm(u0, v0, m));
+      result[i + 2].setRawVal(math::subNorm(u0, v0, m));
+
+      // j = 1 butterfly (twiddle == w1 in Montgomery form)
+      const U u1 = result[i + 1].rawVal();
+      const U t1 = math::MontMod<U>::mul(w1, result[i + 3].rawVal(), m, m_inv);
+      result[i + 1].setRawVal(math::addNorm(u1, t1, m));
+      result[i + 3].setRawVal(math::subNorm(u1, t1, m));
+    }
+  }
+  if (logsize < 3) {
+    return;
+  }
+
+  // Stages l >= 2: precompute stage twiddle powers tw[j] = rootsMont[l]^j
+  // (using stack storage up to size <= 1024 to avoid heap allocation), then
+  // sweep contiguous blocks [base, base + 2*spread) for unit-stride locality.
+  const unsigned int maxSpread = size >> 1;
+  constexpr unsigned int kStackTwCap = 512;
+  U stackTw[kStackTwCap];
+  boost::scoped_array<U> heapTw;
+  U* __restrict__ tw = stackTw;
+  if (maxSpread > kStackTwCap) {
+    heapTw.reset(new U[maxSpread]);
+    tw = heapTw.get();
+  }
+
+  for (unsigned int l = 2, spread = 4; l < logsize; ++l, spread <<= 1) {
+    // Build Montgomery-form powers tw[j] = (omega_{2*spread}^j) * R mod m.
+    const U wStep = rootsMont[l];
+    tw[0] = oneMont;
+    tw[1] = wStep;
+    for (unsigned int j = 2; j < spread; ++j) {
+      tw[j] = math::MontMod<U>::mul(tw[j - 1], wStep, m, m_inv);
+    }
+
+    const unsigned int step = spread << 1;
+    for (unsigned int base = 0; base < size; base += step) {
+      F* __restrict__ lo = result + base;
+      F* __restrict__ hi = lo + spread;
+      // j = 0: twiddle is 1, skip multiplication.
+      const U u0 = lo[0].rawVal();
+      const U v0 = hi[0].rawVal();
+      lo[0].setRawVal(math::addNorm(u0, v0, m));
+      hi[0].setRawVal(math::subNorm(u0, v0, m));
+      // j = 1..spread-1: unit-stride butterfly on lo[j], hi[j], tw[j].
+      for (unsigned int j = 1; j < spread; ++j) {
+        const U u = lo[j].rawVal();
+        const U t = math::MontMod<U>::mul(tw[j], hi[j].rawVal(), m, m_inv);
+        lo[j].setRawVal(math::addNorm(u, t, m));
+        hi[j].setRawVal(math::subNorm(u, t, m));
+      }
+    }
+  }
+}
+
+}  // namespace detail
+
 /******************************************************************************/
 /* @brief
  * @param logsize - input size 2^logsize
@@ -57,13 +183,20 @@ void transform(unsigned int logsize, const F* coeffs, F* result) {
   const unsigned int size = (1 << logsize);
 
   // Permute the input to bit-reversed order
-  unsigned int* perm = bitrevPerm(logsize);
+  boost::scoped_array<unsigned int> perm(bitrevPerm(logsize));
   for (unsigned int i = 0; i < size; i++) {
     result[i] = coeffs[perm[i]];
   }
-  delete[] perm;
 
-  // Butterfly inputs
+  // Use Montgomery butterflies when F provides a valid odd-modulus context.
+  if constexpr (math::has_mont_kernel<F>::value) {
+    const auto mont = F::getMontMod();
+    const auto* rootsMont = F::getPrimRootsMont();
+    if (mont.isValid() && rootsMont != nullptr) {
+      detail::butterfliesMont<F>(logsize, rootsMont, result, mont);
+      return;
+    }
+  }
   butterflies(logsize, F::getPrimRoots(), result);
 }
 /******************************************************************************/
@@ -77,14 +210,31 @@ void inverse(unsigned int logsize, const F* points, F* result) {
   const unsigned int size = (1 << logsize);
 
   // Permute the input to bit-reversed order
-  unsigned int* perm = bitrevPerm(logsize);
-  unsigned int i;
-  for (i = 0; i < size; i++) {
+  boost::scoped_array<unsigned int> perm(bitrevPerm(logsize));
+  for (unsigned int i = 0; i < size; i++) {
     result[i] = points[perm[i]];
   }
-  delete[] perm;
 
-  // Butterfly inputs
+  // Fast Montgomery path: inverse butterflies + division-free 1/size scaling.
+  if constexpr (math::has_mont_kernel<F>::value) {
+    using U = typename F::ubase_type;
+    const auto mont = F::getMontMod();
+    const auto* invRootsMont = F::getPrimRootInvsMont();
+    if (mont.isValid() && invRootsMont != nullptr) {
+      detail::butterfliesMont<F>(logsize, invRootsMont, result, mont);
+      const U m = mont.m;
+      const U m_inv = mont.m_inv;
+      // invSizeMont = (2^{-logsize}) * R mod m; montMul yields standard form.
+      const U invSizeMont = detail::invPow2Mont<F>(logsize, mont);
+      F* __restrict__ out = result;
+      for (unsigned int i = 0; i < size; ++i) {
+        out[i].setRawVal(
+            math::MontMod<U>::mul(out[i].rawVal(), invSizeMont, m, m_inv));
+      }
+      return;
+    }
+  }
+
   butterflies(logsize, F::getPrimRootInvs(), result);
   F fSize(size);
 
@@ -94,9 +244,7 @@ void inverse(unsigned int logsize, const F* points, F* result) {
       .msg("Does not have inverse in math::fft::inverse");
 
   F invsize = fSize.getInverse();
-  for (i = 0; i < size; i++) {
-    result[i] *= invsize;
-  }
+  math::BulkOps<F>::mulScalarInPlace(result, invsize, size);
 }
 /******************************************************************************/
 template <typename F>
@@ -114,12 +262,62 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
 
   // Do single memory allocation, and ensure automatic deallocation
   boost::scoped_array<F> buffer(new F[(limit << 1) + limit]);  // 3 times
-  F* coeffs = buffer.get();
-  F* leftFT = coeffs + limit;
-  F* rightFT = leftFT + limit;
-  // F* coeffs = new F[limit];
-  // F* leftFT = new F[limit];
-  // F* rightFT = new F[limit];
+  F* __restrict__ coeffs = buffer.get();
+  F* __restrict__ leftFT = coeffs + limit;
+  F* __restrict__ rightFT = leftFT + limit;
+
+  // Fast Montgomery convolution path: eliminates input/output Montgomery
+  // conversions by folding the R^{-1} from pointwise montMul into the final
+  // inverse-FFT scale factor (2^{-logdeg} * R^2 mod m).
+  if constexpr (math::has_mont_kernel<F>::value) {
+    using U = typename F::ubase_type;
+    const auto mont = F::getMontMod();
+    const auto* rootsMont = F::getPrimRootsMont();
+    const auto* invRootsMont = F::getPrimRootInvsMont();
+    if (mont.isValid() && rootsMont != nullptr && invRootsMont != nullptr) {
+      // Compute the bit-reversal permutation once and reuse for all 3 FFTs.
+      boost::scoped_array<unsigned int> perm(bitrevPerm(logdeg));
+      const unsigned int* __restrict__ p = perm.get();
+
+      // Fuse zero-padding and bit-reversal directly into leftFT, then forward FFT.
+      for (unsigned int i = 0; i < limit; ++i) {
+        const unsigned int idx = p[i];
+        leftFT[i].setRawVal((idx < nCoeffs) ? left[idx].rawVal() : U(0));
+      }
+      detail::butterfliesMont<F>(logdeg, rootsMont, leftFT, mont);
+
+      // Fuse zero-padding and bit-reversal directly into rightFT, then forward FFT.
+      for (unsigned int i = 0; i < limit; ++i) {
+        const unsigned int idx = p[i];
+        rightFT[i].setRawVal((idx < nCoeffs) ? right[idx].rawVal() : U(0));
+      }
+      detail::butterfliesMont<F>(logdeg, rootsMont, rightFT, mont);
+
+      // Pointwise Montgomery multiply: leftFT[i] * rightFT[i] * R^{-1} mod m.
+      const U m = mont.m;
+      const U m_inv = mont.m_inv;
+      for (unsigned int i = 0; i < limit; ++i) {
+        leftFT[i].setRawVal(math::MontMod<U>::mul(leftFT[i].rawVal(),
+                                                  rightFT[i].rawVal(), m,
+                                                  m_inv));
+      }
+
+      // Bit-reverse and run inverse butterflies (linear, preserves R^{-1}).
+      for (unsigned int i = 0; i < limit; ++i) {
+        coeffs[i] = leftFT[p[i]];
+      }
+      detail::butterfliesMont<F>(logdeg, invRootsMont, coeffs, mont);
+
+      // Scale only the needed nCoeffs outputs by (2^{-logdeg} * R^2 mod m):
+      // montMul(raw * R^{-1}, 2^{-logdeg} * R^2) == raw * 2^{-logdeg} (standard).
+      const U invSizeR2 = mont.toMont(detail::invPow2Mont<F>(logdeg, mont));
+      for (unsigned int i = 0; i < nCoeffs; ++i) {
+        prod[i].setRawVal(
+            math::MontMod<U>::mul(coeffs[i].rawVal(), invSizeR2, m, m_inv));
+      }
+      return;
+    }
+  }
 
   unsigned int i;
   // Copy over coefficients of left into double sized buffer.
@@ -131,17 +329,14 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
 
   // Repeat for 'right' polynomial coefficients
   for (i = 0; i < nCoeffs; ++i) coeffs[i] = right[i];
-  // for (; i < limit; ++i) coeffs[i].template setTo<0>();
   transform<F>(logdeg, coeffs, rightFT);  // do DFT
 
   // Multiply transformed values
-  for (i = 0; i < limit; ++i) leftFT[i] *= rightFT[i];
+  math::BulkOps<F>::mulInPlace(leftFT, rightFT, limit);
 
   inverse<F>(logdeg, leftFT, coeffs);
 
-  // for (i = 0; i < (nCoeffs<<1); i++) prod[i] = coeffs[i];
-
-  //  mod x^nCoeffs
+  // mod x^nCoeffs
   for (i = 0; i < nCoeffs; ++i) prod[i] = coeffs[i];
 }
 /******************************************************************************/
@@ -188,13 +383,13 @@ void rootsToPolyStage(unsigned int nRoots, unsigned int maxdeg, const F* in,
       for (j = 0; (i + j < nRoots) && (j < maxdeg2); j++) {
         out[i + j] = prod[j];
       }
-      for (j = 0; (i + maxdeg + j < nRoots) && (j < maxdeg); j++) {
-        out[i + maxdeg + j] += right[j];
+      if (i + maxdeg < nRoots) {
+        const unsigned int rightLen =
+            ((nRoots - (i + maxdeg)) < maxdeg) ? (nRoots - (i + maxdeg)) : maxdeg;
+        math::BulkOps<F>::addInPlace(out + i + maxdeg, right, rightLen);
       }
       if (i + maxdeg2 <= nRoots) {
-        for (j = 0; j < maxdeg; j++) {
-          out[i + maxdeg + j] += left[j];
-        }
+        math::BulkOps<F>::addInPlace(out + i + maxdeg, left, maxdeg);
       }
     }
   }
@@ -319,8 +514,8 @@ void polyDivMod(unsigned int aNTerms, const F* a, unsigned int bNTerms,
 
   polyProduct<F>(aNTerms, prod, tmp, prod);  // get b*q
 
-  for (i = 0; i < bNTerms - 1; i++) {
-    remquo[i] -= prod[i];  // r[i] = a[i] - (b*q)[i];
+  if (bNTerms > 1) {
+    math::BulkOps<F>::subInPlace(remquo, prod, bNTerms - 1);
   }
 
   delete[] tmp;

@@ -6,6 +6,7 @@
  */
 
 #include "math/Base.h"
+#include "math/util/modular-x86.h"
 #include "math/util/random.h"
 #include "math/util/static.h"
 
@@ -29,6 +30,21 @@ class Field_uint {
  public:
   typedef typename TypeInfo<UIntType>::signed_type sbase_type;
   typedef typename TypeInfo<UIntType>::unsigned_type ubase_type;
+  // Opts Field_uint into hoisted BulkOps and Montgomery FFT/Vandermonde kernels.
+  static constexpr bool kHasMontKernel = true;
+
+  // Direct access to the normalized residue val_ in [0, MOD) for fast kernels.
+  __forceinline ubase_type rawVal() const { return val_; }
+  __forceinline void setRawVal(ubase_type v) { val_ = v; }
+
+  // Compile-time modulus and reduction contexts folded into immediates by GCC.
+  static constexpr ubase_type getModulus() { return MOD; }
+  static constexpr math::FastMod<ubase_type> getFastMod() {
+    return math::FastMod<ubase_type>::fromModulus(MOD);
+  }
+  static constexpr math::MontMod<ubase_type> getMontMod() {
+    return math::MontMod<ubase_type>::fromModulus(MOD);
+  }
 
   //### Initializers ########################################################
   /**
@@ -385,6 +401,16 @@ class Field_uint {
     if (!initialized) init();
     return primRootInvs;
   }
+  // Precomputed primitive roots and inverses in Montgomery form (root * R mod MOD)
+  // used directly by math::fft::detail::butterfliesMont.
+  __forceinline static const ubase_type* getPrimRootsMont() {
+    if (!initialized) init();
+    return primRootsMont;
+  }
+  __forceinline static const ubase_type* getPrimRootInvsMont() {
+    if (!initialized) init();
+    return primRootInvsMont;
+  }
 
   __forceinline static const char* getName() {
     static bool nameSet = false;
@@ -418,6 +444,8 @@ class Field_uint {
   // the Field
   static Field_uint primRoots[sizeof(sbase_type) * 8];
   static Field_uint primRootInvs[sizeof(sbase_type) * 8];
+  static ubase_type primRootsMont[sizeof(sbase_type) * 8];
+  static ubase_type primRootInvsMont[sizeof(sbase_type) * 8];
 
   // Flag whether primitive roots have been computed
   static bool initialized;

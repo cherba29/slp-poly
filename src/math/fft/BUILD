@@ -14,6 +14,7 @@ cc_library(
     ],
     deps = [
         "//math:base",
+        "//math/util:modular-x86",
         "//util:log",
         "//util:smart_assert",
         "@boost//:smart_ptr",

@@ -8,6 +8,7 @@
  */
 
 #include "math/fft/algorithm.h"
+#include "math/util/modular-x86.h"
 #include "util/SmartAssert.h"
 
 namespace math::vandermonde {
@@ -65,11 +66,14 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries)
   scalars_ = new F[size_];
   this->evaluate(deriv.get(), scalars_);
 
-  for (i = 0; i < size_ - 1; ++i) {
+  for (i = 0; i < size_; ++i) {
     ASSERT0(scalars_[i].hasInverse())
     (i)(scalars_[i])(size_ - 1).msg(
         "FFTVandermonde.solveTranspose element has no inverse ");
   }
+  // Batch-invert all alpha_i once via Montgomery's trick (1 inversion + O(n)
+  // multiplications) so solveTranspose only performs a bulk multiply.
+  math::batchInvert<F>(scalars_, size_);
 }
 
 template <typename F>
@@ -104,9 +108,8 @@ void FFTSolver<F>::solveTranspose(const F* values, F* result) {
   delete[] right;
   delete[] prod;
 
-  for (unsigned int i = 0; i < size_; i++) {
-    result[i] /= scalars_[i];
-  }
+  // scalars_ stores precomputed alpha_i^{-1} from constructor batch inversion.
+  math::BulkOps<F>::mulInPlace(result, scalars_, size_);
 }
 
 // See for reference Modern Computer Algebra Algorithm 10.7 on page 283

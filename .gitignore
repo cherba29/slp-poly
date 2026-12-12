@@ -1,3 +1,5 @@
+.clwb/
+.idea/
 .vscode/
 build/
 bazel-*

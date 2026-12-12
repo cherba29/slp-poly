@@ -43,7 +43,9 @@ cc_library(
     ],
     visibility = [
         "//math:__pkg__",
+        "//math/fft:__pkg__",
         "//math/field:__pkg__",
+        "//math/vandermonde:__pkg__",
     ],
     deps = [
         "//math:base",

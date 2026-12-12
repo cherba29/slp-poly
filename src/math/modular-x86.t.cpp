@@ -159,4 +159,55 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(fast_mod_and_branchless_ops_test, U, UIntTypes) {
   }
 }
 
+// Verifies MontMod (round-trip, full Montgomery multiply, mixed standard *
+// Montgomery multiply, inv2, and rejection of even moduli) and ShoupMul across
+// small primes and full-width MSB-set primes.
+BOOST_AUTO_TEST_CASE_TEMPLATE(mont_and_shoup_test, U, UIntTypes) {
+  // Even modulus 2 is rejected by MontMod.
+  BOOST_CHECK(!math::MontMod<U>::fromModulus(static_cast<U>(2)).isValid());
+
+  const U oddModuli[] = {
+      static_cast<U>(3),
+      static_cast<U>(5),
+      static_cast<U>(65537),
+      math::Prime<U>::A,
+      math::Prime<U>::B,
+      math::Prime<U>::C,
+  };
+  for (U m : oddModuli) {
+    const math::MontMod<U> mm = math::MontMod<U>::fromModulus(m);
+    BOOST_REQUIRE(mm.isValid());
+    BOOST_CHECK_EQUAL(static_cast<U>(mm.m * mm.m_inv), static_cast<U>(1));
+    BOOST_CHECK_EQUAL(math::ModOp<U>::mul(static_cast<U>(2),
+                                          math::MontMod<U>::inv2(m), m),
+                      static_cast<U>(1));
+
+    const U edges[] = {
+        static_cast<U>(0),
+        static_cast<U>(1),
+        static_cast<U>(2 % m),
+        static_cast<U>(m / 2),
+        static_cast<U>(m - 2),
+        static_cast<U>(m - 1),
+    };
+    for (U a : edges) {
+      const U aMont = mm.toMont(a);
+      BOOST_CHECK_LT(aMont, m);
+      BOOST_CHECK_EQUAL(mm.fromMont(aMont), a);
+
+      const math::ShoupMul<U> sm = math::ShoupMul<U>::fromScalar(a, m);
+      for (U b : edges) {
+        const U expected = math::ModOp<U>::mul(a, b, m);
+        // Full Montgomery domain product
+        const U bMont = mm.toMont(b);
+        BOOST_CHECK_EQUAL(mm.fromMont(mm.mul(aMont, bMont)), expected);
+        // Mixed standard * Montgomery -> standard directly
+        BOOST_CHECK_EQUAL(mm.mul(b, aMont), expected);
+        // Shoup precomputed scalar multiply
+        BOOST_CHECK_EQUAL(sm.mul(b), expected);
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

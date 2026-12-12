@@ -24,6 +24,7 @@ cc_library(
     deps = [
         ":solver",
         "//math/fft:algorithm",
+        "//math/util:modular-x86",
         "//util:smart_assert",
     ],
 )
@@ -41,5 +42,7 @@ cc_library(
     ],
     deps = [
         ":solver",
+        "//math/util:modular-x86",
+        "@boost//:smart_ptr",
     ],
 )
