@@ -256,12 +256,16 @@ class Interpolation {
 
       const double BENCHMARK_TIME_LIMIT = 5.0;
       const unsigned int BENCHMARK_PRECISION_DIGITS = 6;
+      // Use a 1-thread pool for per-core complexity calibration so QUAD vs FFT
+      // crossover equations are apples-to-apples during Option 1 batch solves
+      // and avoid threshold kinks in Estimator regression.
+      util::ThreadPool seqBenchPool(1);
       {
         LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SETUP << " for up to "
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_VAND_QUAD_SETUP,
-                       operation::vandermonde::QuadSetup<F>(),
+                       operation::vandermonde::QuadSetup<F>(&seqBenchPool),
                        BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
@@ -279,7 +283,7 @@ class Interpolation {
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_VAND_QUAD_SOLVE,
-                       operation::vandermonde::QuadSolve<F>(),
+                       operation::vandermonde::QuadSolve<F>(&seqBenchPool),
                        BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);

@@ -34,8 +34,8 @@ VandSolverFactory<F>::VandSolverFactory(VandSolveTypeEnum choice)
 /******************************************************************************/
 template <class F>
 boost::shared_ptr<math::vandermonde::Solver<F> >
-VandSolverFactory<F>::newSolver(unsigned int size, const F* entries,
-                                int nSolve) const {
+VandSolverFactory<F>::newSolver(unsigned int size, const F* entries, int nSolve,
+                                util::ThreadPool* pool) const {
   BOOST_LOG_FUNCTION();
   LTRC_ << __FUNCTION__ << " Size: " << size;
 
@@ -51,7 +51,7 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries,
     case VandSolveTypeEnum::QUAD: {
       LTRC_ << "Building Quad Vandermonde of size: " << size;
       return SolverPtr(new PerfQuadSolver(
-          complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size, entries));
+          complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size, entries, pool));
     }
     case VandSolveTypeEnum::FFT: {
       LTRC_ << "Building FFT Vandermonde of size: " << size;
@@ -67,7 +67,7 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries,
       if (diff > 0) {
         LDBG_ << "Built QUAD Vandermonde";
         return SolverPtr(new PerfQuadSolver(
-            complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size, entries));
+            complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size, entries, pool));
       } else {
         LDBG_ << "Built FFT Vandermonde";
         return SolverPtr(new PerfFFTSolver(

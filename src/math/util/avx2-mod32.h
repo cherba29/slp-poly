@@ -625,27 +625,33 @@ NTRP_AVX2_ENTRY void quadSetupStepAvx2(uint32_t* __restrict__ rp,
   rp[0] = detail::montMulScalar31(rp[0], coeffMont, m, neg_m_inv);
 }
 
-// 8-wide Horner evaluation of coeffs[0..size-1] at pre-scaled evaluation points
-// entriesMont[0..size-1] (in Montgomery form).
-NTRP_AVX2_ENTRY void quadEvaluateAvx2(unsigned int size,
+// 8-wide Horner evaluation of coeffs[0..nCoeffs-1] at nPoints pre-scaled
+// evaluation points entriesMont[0..nPoints-1] (in Montgomery form).
+// Splitting nCoeffs and nPoints allows QuadSolver::evaluate to partition
+// evaluation points across worker threads while sharing read-only coeffs[].
+NTRP_AVX2_ENTRY void quadEvaluateAvx2(unsigned int nCoeffs,
+                                      unsigned int nPoints,
                                       const uint32_t* __restrict__ coeffs,
                                       const uint32_t* __restrict__ entriesMont,
                                       uint32_t* __restrict__ res, uint32_t m,
                                       uint32_t m_inv) {
+  if (nCoeffs == 0 || nPoints == 0) {
+    return;
+  }
   const uint32_t neg_m_inv = static_cast<uint32_t>(0) - m_inv;
   const __m256i vp = _mm256_set1_epi32(static_cast<int>(m));
   const __m256i v_neg_minv = _mm256_set1_epi32(static_cast<int>(neg_m_inv));
-  const uint32_t lastCoeff = coeffs[size - 1];
-  for (unsigned int j = 0; j < size; ++j) {
+  const uint32_t lastCoeff = coeffs[nCoeffs - 1];
+  for (unsigned int j = 0; j < nPoints; ++j) {
     res[j] = lastCoeff;
   }
 
   // Process 8 evaluation points simultaneously per Horner step.
-  for (unsigned int i = size - 1; i > 0; --i) {
+  for (unsigned int i = nCoeffs - 1; i > 0; --i) {
     const uint32_t c = coeffs[i - 1];
     const __m256i vc = _mm256_set1_epi32(static_cast<int>(c));
     unsigned int j = 0;
-    for (; j + 8 <= size; j += 8) {
+    for (; j + 8 <= nPoints; j += 8) {
       const __m256i vr =
           _mm256_loadu_si256(reinterpret_cast<const __m256i*>(res + j));
       const __m256i ve =
@@ -654,7 +660,7 @@ NTRP_AVX2_ENTRY void quadEvaluateAvx2(unsigned int size,
       _mm256_storeu_si256(reinterpret_cast<__m256i*>(res + j),
                           detail::add8(vprod, vc, vp));
     }
-    for (; j < size; ++j) {
+    for (; j < nPoints; ++j) {
       const uint32_t prod =
           detail::montMulScalar31(res[j], entriesMont[j], m, neg_m_inv);
       res[j] = detail::addScalar31(prod, c, m);

@@ -105,5 +105,6 @@ cc_library(
         "//src/math/vandermonde:fft_solver",
         "//src/math/vandermonde:quad_solver",
         "//src/math/vandermonde:solver",
+        "//src/util:thread_pool",
     ],
 )

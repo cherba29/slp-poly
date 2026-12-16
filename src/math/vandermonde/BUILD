@@ -45,7 +45,9 @@ cc_library(
     ],
     deps = [
         ":solver",
+        "//src/math/fft:algorithm",
         "//src/math/util:modular-x86",
+        "//src/util:thread_pool",
         "@boost//:smart_ptr",
     ],
 )

@@ -99,6 +99,7 @@ cc_test(
         "//src/math/vandermonde:fft_solver",
         "//src/math/vandermonde:quad_solver",
         "//src/operation/field:setup",
+        "//src/util:thread_pool",
         "@boost//:test.so",
     ],
 )

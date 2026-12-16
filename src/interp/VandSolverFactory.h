@@ -7,6 +7,7 @@
 
 #include "interp/VandSolveTypeEnum.h"
 #include "math/vandermonde/Solver.h"
+#include "util/ThreadPool.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -34,7 +35,8 @@ class VandSolverFactory {
    * @see VandermondeSolver
    */
   boost::shared_ptr<math::vandermonde::Solver<F> > newSolver(
-      unsigned int size, const F* entries, int nSolve = 1) const;
+      unsigned int size, const F* entries, int nSolve = 1,
+      util::ThreadPool* pool = nullptr) const;
 
   /**
    * @brief Get the  name of the algorithm this factory would construct.

@@ -153,8 +153,10 @@ cc_library(
     linkopts = ["-lpthread"],
     visibility = [
         "//src/interp:__pkg__",
+        "//src/math:__pkg__",
         "//src/math/fft:__pkg__",
         "//src/math/vandermonde:__pkg__",
+        "//src/operation/vandermonde:__pkg__",
         "//src/run:__pkg__",
     ],
 )

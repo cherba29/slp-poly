@@ -18,8 +18,12 @@ namespace vandermonde {
 
 template <typename F>
 class QuadSetup {
+  util::ThreadPool* pool_;
+
  public:
   typedef complexity::QuadEquation ComplexityEquation;
+
+  explicit QuadSetup(util::ThreadPool* pool = nullptr) : pool_(pool) {}
 
   long double operator()(long double size) {
     if (size < 1) {
@@ -37,7 +41,7 @@ class QuadSetup {
     }
 
     const auto start = std::chrono::steady_clock::now();
-    math::vandermonde::QuadSolver<F> testVand(sz, testEntries.get());
+    math::vandermonde::QuadSolver<F> testVand(sz, testEntries.get(), pool_);
     // testVand.solveTranspose(testEntries.get(), result.get());
     return std::chrono::duration<long double>(
                std::chrono::steady_clock::now() - start)
@@ -47,8 +51,12 @@ class QuadSetup {
 
 template <typename F>
 class QuadSolve {
+  util::ThreadPool* pool_;
+
  public:
   typedef complexity::QuadEquation ComplexityEquation;
+
+  explicit QuadSolve(util::ThreadPool* pool = nullptr) : pool_(pool) {}
 
   long double operator()(long double size) {
     if (size < 1) {
@@ -65,7 +73,7 @@ class QuadSolve {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    math::vandermonde::QuadSolver<F> testVand(sz, testEntries.get());
+    math::vandermonde::QuadSolver<F> testVand(sz, testEntries.get(), pool_);
     const auto start = std::chrono::steady_clock::now();
     testVand.solveTranspose(testEntries.get(), result.get());
 

@@ -49,6 +49,13 @@ class ThreadPool {
     return (requested == 0u) ? defaultThreadCount() : requested;
   }
 
+  // Process-wide persistent thread pool used by standalone callers (e.g.,
+  // QuadSolver when constructed without an explicit ThreadPool*).
+  static ThreadPool& global() {
+    static ThreadPool instance(defaultThreadCount());
+    return instance;
+  }
+
   explicit ThreadPool(unsigned int numThreads = defaultThreadCount())
       : numThreads_(numThreads > 0u ? numThreads : 1u),
         stop_(false),

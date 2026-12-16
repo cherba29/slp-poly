@@ -176,4 +176,115 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(vand_quad_and_fft_roundtrip, F,
                     std::runtime_error);
 }
 
+//******************************************************************************
+// Verifies intra-solver multi-threading in QuadSolver (parallel divide-and-
+// conquer setup, row-parallel solveTranspose with per-thread batch inversion,
+// point-parallel evaluate, in-place safety, and worker exception propagation)
+// against single-threaded QuadSolver across all field types.
+BOOST_AUTO_TEST_CASE_TEMPLATE(vand_quad_parallel_equivalence, F,
+                              math::FieldTypes) {
+  math::FieldFixture<F> f;
+  BOOST_CHECK(f);
+
+  util::ThreadPool seqPool(1);
+  util::ThreadPool parPool(4);
+
+  // Sizes span above the parallel thresholds for evaluate/solve (128/256) and
+  // divide-and-conquer setup (512), including odd non-power-of-2 sizes.
+  const unsigned int sizes[] = {300, 533};
+  for (unsigned int size : sizes) {
+    boost::scoped_array<F> entries(new F[size]);
+    boost::scoped_array<F> coeffs(new F[size]);
+    boost::scoped_array<F> rhs(new F[size]);
+    for (unsigned int i = 0; i < size; ++i) {
+      entries[i] = F(static_cast<typename F::sbase_type>(i + 1));
+      coeffs[i].invertableRandom();
+      rhs[i].invertableRandom();
+    }
+
+    math::vandermonde::QuadSolver<F> seqSolver(size, entries.get(), &seqPool);
+    math::vandermonde::QuadSolver<F> parSolver(size, entries.get(), &parPool);
+
+    boost::scoped_array<F> evalSeq(new F[size]);
+    boost::scoped_array<F> evalPar(new F[size]);
+    seqSolver.evaluate(coeffs.get(), evalSeq.get());
+    parSolver.evaluate(coeffs.get(), evalPar.get());
+    for (unsigned int i = 0; i < size; ++i) {
+      BOOST_REQUIRE_EQUAL(evalPar[i], evalSeq[i]);
+    }
+
+    // In-place evaluate (coeffs == result) under multi-threading
+    boost::scoped_array<F> evalInPlace(new F[size]);
+    for (unsigned int i = 0; i < size; ++i) evalInPlace[i] = coeffs[i];
+    parSolver.evaluate(evalInPlace.get(), evalInPlace.get());
+    for (unsigned int i = 0; i < size; ++i) {
+      BOOST_REQUIRE_EQUAL(evalInPlace[i], evalSeq[i]);
+    }
+
+    // solveTranspose equivalence + in-place solveTranspose under multi-threading
+    boost::scoped_array<F> solSeq(new F[size]);
+    boost::scoped_array<F> solPar(new F[size]);
+    seqSolver.solveTranspose(rhs.get(), solSeq.get());
+    parSolver.solveTranspose(rhs.get(), solPar.get());
+    for (unsigned int i = 0; i < size; ++i) {
+      BOOST_REQUIRE_EQUAL(solPar[i], solSeq[i]);
+    }
+
+    boost::scoped_array<F> solInPlace(new F[size]);
+    for (unsigned int i = 0; i < size; ++i) solInPlace[i] = rhs[i];
+    parSolver.solveTranspose(solInPlace.get(), solInPlace.get());
+    for (unsigned int i = 0; i < size; ++i) {
+      BOOST_REQUIRE_EQUAL(solInPlace[i], solSeq[i]);
+    }
+  }
+
+  // Verify singular matrix throws cleanly when detected inside a worker thread.
+  const unsigned int singSize = 520;
+  boost::scoped_array<F> singEntries(new F[singSize]);
+  boost::scoped_array<F> singVals(new F[singSize]);
+  boost::scoped_array<F> singOut(new F[singSize]);
+  for (unsigned int i = 0; i < singSize; ++i) {
+    singEntries[i] = F(static_cast<typename F::sbase_type>(i + 1));
+    singVals[i] = F(1);
+  }
+  singEntries[singSize - 5] = singEntries[10];  // Duplicate in later worker chunk
+  math::vandermonde::QuadSolver<F> singPar(singSize, singEntries.get(),
+                                           &parPool);
+  BOOST_CHECK_THROW(singPar.solveTranspose(singVals.get(), singOut.get()),
+                    std::runtime_error);
+}
+
+//******************************************************************************
+// Verifies parallel QuadSolver setup falls back cleanly to exact schoolbook
+// tree merge when a dynamic prime has low 2-adic Fourier order (p = 10007 has
+// Fourier order 1, so FFT polyProduct cannot merge polynomials of degree >= 2).
+BOOST_AUTO_TEST_CASE(vand_quad_parallel_low_fourier_order_fallback) {
+  using F = math::field::Field<uint32_t>;
+  F::setPrime(10007u);
+  struct ResetGuard {
+    ~ResetGuard() { F::reset(); }
+  } guard;
+
+  util::ThreadPool seqPool(1);
+  util::ThreadPool parPool(4);
+  const unsigned int size = 540;
+  boost::scoped_array<F> entries(new F[size]);
+  boost::scoped_array<F> rhs(new F[size]);
+  for (unsigned int i = 0; i < size; ++i) {
+    entries[i] = F(static_cast<int32_t>(i + 1));
+    rhs[i] = F(static_cast<int32_t>((i * 37 + 5) % 10007));
+  }
+
+  math::vandermonde::QuadSolver<F> seqSolver(size, entries.get(), &seqPool);
+  math::vandermonde::QuadSolver<F> parSolver(size, entries.get(), &parPool);
+
+  boost::scoped_array<F> solSeq(new F[size]);
+  boost::scoped_array<F> solPar(new F[size]);
+  seqSolver.solveTranspose(rhs.get(), solSeq.get());
+  parSolver.solveTranspose(rhs.get(), solPar.get());
+  for (unsigned int i = 0; i < size; ++i) {
+    BOOST_REQUIRE_EQUAL(solPar[i], solSeq[i]);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END();

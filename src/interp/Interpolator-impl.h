@@ -440,7 +440,7 @@ Interpolator<F>::sparseInterpolateStage(
   // size with these entries.
   LAPP1_ << "Building Vandermonde Solver of size " << nTermsA;
   boost::shared_ptr<math::vandermonde::Solver<F> > vSolverA =
-      vf_->newSolver(nTermsA, vanEntrySetA.get());
+      vf_->newSolver(nTermsA, vanEntrySetA.get(), 1, &pool_);
 
   // Remaining variables are held constant
   boost::scoped_array<F> fixedVals(new F[nVars]);
@@ -573,7 +573,7 @@ Interpolator<F>::sparseInterpolateStage(
   // of this size with these entries
   LAPP1_ << "Building Vandermonde Solver of size " << nTermsB;
   boost::shared_ptr<math::vandermonde::Solver<F> > vSolverB =
-      vf_->newSolver(nTermsB, vanEntrySetB.get());
+      vf_->newSolver(nTermsB, vanEntrySetB.get(), 1, &pool_);
 
   // Phase 2: solve nTermsA independent nTermsB x nTermsB Vandermonde systems.
   // Each tA reads its own row &coeffAGrid[tA << nTermsBPw2] and writes a
