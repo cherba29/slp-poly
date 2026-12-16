@@ -21,6 +21,7 @@
 #include <boost/shared_ptr.hpp>
 #include <ctime>  // std::time
 #include <fstream>
+#include <iomanip>
 
 #define LOG_MODULE ::logging::LogModuleEnum::RUN
 
@@ -358,8 +359,16 @@ class Interpolation {
         interpProfile_->getPrunningChoice(), interpProfile_->getVerifyStage(),
         interpProfile_->getVerifyFinal(), interpProfile_->getNumThreads());
 
-    LAPP1_ << "Using " << interp.getNumThreads()
-           << " thread(s) for interpolation";
+    if (interp.getNumThreads() > 1u) {
+      const double speedup = interp.calibrateParallelSpeedup();
+      LAPP1_ << "Using " << interp.getNumThreads()
+             << " thread(s) for interpolation (measured parallel speedup: "
+             << std::fixed << std::setprecision(2) << speedup << "x)"
+             << std::defaultfloat;
+    } else {
+      LAPP1_ << "Using " << interp.getNumThreads()
+             << " thread(s) for interpolation";
+    }
     m["threads"] = interp.getNumThreads();
     LAPP1_ << "--- Interpolating ---";
     // Interpolate the evaluator

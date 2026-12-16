@@ -50,6 +50,7 @@ cc_library(
         "//src/eval:univ_evaluator",
         "//src/eval/util:instruction_max_degree",
         "//src/math/util:prime",
+        "//src/math/vandermonde:quad_solver",
         "//src/util:thread_pool",
         "//src/util:timer",
         "@boost//:smart_ptr",

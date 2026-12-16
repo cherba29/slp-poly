@@ -42,9 +42,20 @@ class Interpolator {
         prn_(prn),
         verifyStage_(verifyStage),
         verifyFinal_(verifyFinal),
-        pool_(util::ThreadPool::resolveThreadCount(numThreads)) {}
+        pool_(util::ThreadPool::resolveThreadCount(numThreads)),
+        parallelSpeedup_(static_cast<double>(pool_.size())) {}
 
   unsigned int getNumThreads() const { return pool_.size(); }
+
+  double getParallelSpeedup() const { return parallelSpeedup_; }
+
+  /**
+   * @brief Measures actual multi-threaded batch speedup of this thread pool
+   *        for field F (capturing physical cores vs SMT, all-core turbo clocks,
+   *        and memory bandwidth) so stage time predictions reflect wall-clock
+   *        execution time. Returns 1.0 when single-threaded.
+   */
+  double calibrateParallelSpeedup();
 
   /**
    * @brief  Interpolate evaluator
@@ -112,6 +123,13 @@ class Interpolator {
       E& evaluator, const algebra::PartialPolynomial<F>& polA,
       const algebra::PartialPolynomial<F>& polB);
 
+  /**
+   * @brief Estimates parallel wall-clock time from a single-threaded total
+   *        prediction for nTasks equal-cost tasks executed on pool_.
+   */
+  double predictParallelWallTime(double singleThreadTotalTime,
+                                 unsigned int nTasks, bool isQuad) const;
+
   boost::shared_ptr<VandSolverFactory<F> > vf_;
 
   /**
@@ -124,6 +142,7 @@ class Interpolator {
   unsigned int verifyStage_;
   unsigned int verifyFinal_;
   util::ThreadPool pool_;
+  double parallelSpeedup_;
 };
 
 }  // namespace interp

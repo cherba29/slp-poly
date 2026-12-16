@@ -7,15 +7,19 @@
  * and sparseInterpolateStage.
  */
 
+#include "complexity/AlgEnum.h"
 #include "complexity/Perf.h"
 #include "eval/UnivEvaluator.h"
 #include "eval/util/InstructionMaxDegree.h"
+#include "math/vandermonde/QuadSolver.h"
 #include "util/SmartAssert.h"
 #include "util/Timer.h"
 
 #include <algorithm>
 #include <atomic>
 #include <boost/timer/timer.hpp>
+#include <chrono>
+#include <cmath>
 #include <iomanip>
 #include <vector>
 
@@ -68,6 +72,138 @@ bool validatePolynomial(
   return true;
 }
 }  // namespace detail
+
+template <typename F>
+double Interpolator<F>::calibrateParallelSpeedup() {
+  const unsigned int numThreads = pool_.size();
+  if (numThreads <= 1u) {
+    parallelSpeedup_ = 1.0;
+    return parallelSpeedup_;
+  }
+
+  // Pick a calibration matrix size targeting ~1.5 ms per QuadSolver solve so
+  // the calibration finishes in ~40-60 ms while saturating all cores/SMT units.
+  unsigned int sz = 512u;
+  if (const complexity::Equation* eq = complexity::Perf::getEquation(
+          complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE)) {
+    const double t256 = eq->evaluateAt(256.0);
+    if (std::isfinite(t256) && t256 > 0.0) {
+      const double scaled = 256.0 * std::sqrt(0.0015 / t256);
+      if (std::isfinite(scaled)) {
+        sz = static_cast<unsigned int>(std::clamp(scaled, 128.0, 2048.0));
+      }
+    }
+  }
+  const double maxDistinct =
+      std::min<double>(2048.0, std::max<double>(16.0, F::getSize() - 1.0));
+  sz = std::min(sz, static_cast<unsigned int>(maxDistinct));
+  if (sz < 16u) {
+    parallelSpeedup_ = 1.0;
+    return parallelSpeedup_;
+  }
+
+  boost::scoped_array<F> entries(new F[sz]);
+  entries[0].template setTo<1>();
+  for (unsigned int i = 1; i < sz; ++i) {
+    entries[i] = entries[i - 1] + entries[0];
+  }
+
+  util::ThreadPool seqPool(1u);
+  math::vandermonde::QuadSolver<F> solver(sz, entries.get(), &seqPool);
+  boost::scoped_array<F> seqOut(new F[sz]);
+
+  // Warmup caches & worker pool threads.
+  solver.solveTranspose(entries.get(), seqOut.get());
+  pool_.parallelRun(numThreads, [&](unsigned int) {
+    boost::scoped_array<F> warmOut(new F[sz]);
+    solver.solveTranspose(entries.get(), warmOut.get());
+  });
+
+  // Measure 1-thread per-solve time (run at least 4 reps and >= 15 ms).
+  unsigned int seqReps = 0u;
+  double seqElapsed = 0.0;
+  const auto seqStart = std::chrono::steady_clock::now();
+  while (seqReps < 4u || (seqElapsed < 0.015 && seqReps < 32u)) {
+    solver.solveTranspose(entries.get(), seqOut.get());
+    ++seqReps;
+    seqElapsed = std::chrono::duration<double>(
+                     std::chrono::steady_clock::now() - seqStart)
+                     .count();
+  }
+  const double tPerSolve1 = seqElapsed / static_cast<double>(seqReps);
+
+  // Measure full-pool batch throughput (Option 1 pattern: independent solves
+  // grabbed dynamically across all pool_ threads, at least 15 ms total).
+  const unsigned int batchPerWave = numThreads * 4u;
+  unsigned int totalParSolves = 0u;
+  double parElapsed = 0.0;
+  const auto parStart = std::chrono::steady_clock::now();
+  while (totalParSolves == 0u ||
+         (parElapsed < 0.015 && totalParSolves < numThreads * 64u)) {
+    std::atomic<unsigned int> nextTask(0u);
+    pool_.parallelRun(numThreads, [&](unsigned int) {
+      boost::scoped_array<F> localOut(new F[sz]);
+      for (;;) {
+        const unsigned int idx =
+            nextTask.fetch_add(1u, std::memory_order_relaxed);
+        if (idx >= batchPerWave) {
+          break;
+        }
+        solver.solveTranspose(entries.get(), localOut.get());
+      }
+    });
+    totalParSolves += batchPerWave;
+    parElapsed = std::chrono::duration<double>(
+                     std::chrono::steady_clock::now() - parStart)
+                     .count();
+  }
+
+  if (parElapsed > 0.0 && tPerSolve1 > 0.0) {
+    const double tPerSolvePar = parElapsed / static_cast<double>(totalParSolves);
+    parallelSpeedup_ = std::clamp(tPerSolve1 / tPerSolvePar, 1.0,
+                                  static_cast<double>(numThreads));
+  } else {
+    parallelSpeedup_ = 1.0;
+  }
+  return parallelSpeedup_;
+}
+
+template <typename F>
+double Interpolator<F>::predictParallelWallTime(double singleThreadTotalTime,
+                                                unsigned int nTasks,
+                                                bool isQuad) const {
+  if (!std::isfinite(singleThreadTotalTime) || singleThreadTotalTime <= 0.0 ||
+      nTasks == 0u || pool_.size() <= 1u) {
+    return singleThreadTotalTime;
+  }
+
+  const unsigned int T = pool_.size();
+  const double S = std::clamp(parallelSpeedup_, 1.0, static_cast<double>(T));
+
+  // Single-task phase: Option 1 stays on 1 thread, while Option 2 (QuadSolver)
+  // or Option 3 (FFTSolver) intra-solver parallelism accelerates the solve.
+  if (nTasks == 1u) {
+    const double intraSpeedup =
+        std::max(1.0, S * (isQuad ? 0.70 : 0.35));
+    return singleThreadTotalTime / intraSpeedup;
+  }
+
+  // Multi-task batch (Option 1): full waves of T tasks run at calibrated
+  // throughput S; any partial tail wave of rem < T tasks scales along the
+  // smooth saturation curve passing through (1, 1) and (T, S).
+  const double tOne = singleThreadTotalTime / static_cast<double>(nTasks);
+  const unsigned int fullWaves = nTasks / T;
+  const unsigned int rem = nTasks % T;
+
+  double wallTime =
+      static_cast<double>(fullWaves * T) * tOne / S;
+  if (rem > 0u) {
+    const double alpha =
+        (static_cast<double>(T) / S - 1.0) / static_cast<double>(T - 1u);
+    wallTime += tOne * (1.0 + alpha * static_cast<double>(rem - 1u));
+  }
+  return wallTime;
+}
 
 template <typename F>
 template <typename E>
@@ -315,40 +451,107 @@ Interpolator<F>::sparseInterpolateStage(
   }
   boost::timer::cpu_timer tm;
 
+  const unsigned int nSolvesAPred =
+      (nTermsB > 1) ? static_cast<unsigned int>(nTermsB - 1) : 0u;
+  const unsigned int nSolvesBPred =
+      (nTermsA > 0) ? static_cast<unsigned int>(nTermsA) : 0u;
+  const bool isParallel = pool_.size() > 1u;
+
   std::string firstAlgName = vf_->getAlgName(nTermsA, nTermsB - 1);
-  double firstAlgTime =
+  const bool firstIsQuad =
+      (firstAlgName == complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
+  const std::string firstSetupName =
+      firstIsQuad ? complexity::AlgEnum::VAL_OF_VAND_QUAD_SETUP
+                  : complexity::AlgEnum::VAL_OF_VAND_FFT_SETUP;
+  const double firstSolveSeq =
       complexity::Perf::predicted(firstAlgName, nTermsA, nTermsB - 1);
+  const double firstSetupSeq =
+      complexity::Perf::predicted(firstSetupName, nTermsA, 1);
+  const double firstSetupPar =
+      predictParallelWallTime(firstSetupSeq, 1u, firstIsQuad);
+  const double firstSolvePar =
+      predictParallelWallTime(firstSolveSeq, nSolvesAPred, firstIsQuad);
+  const double firstAlgSeq =
+      firstSolveSeq + (std::isfinite(firstSetupSeq) ? firstSetupSeq : 0.0);
+  const double firstAlgTime =
+      firstSolvePar + (std::isfinite(firstSetupPar) ? firstSetupPar : 0.0);
+
   LAPP1_ << "  Will be solving " << std::right << (nTermsB - 1)
          << " vand systems of size " << nTermsA << " x " << nTermsA
          << " with alg " << firstAlgName;
-  LAPP1_ << "    predicted time " << firstAlgTime;
+  if (isParallel) {
+    LAPP1_ << "    predicted time " << firstAlgTime << " (1-thread: "
+           << firstAlgSeq << ")";
+  } else {
+    LAPP1_ << "    predicted time " << firstAlgTime;
+  }
   const complexity::Equation* eqn = complexity::Perf::getEquation(firstAlgName);
   if (eqn) {
     LAPP1_ << "    equation " << *eqn;
   }
+
   std::string secondAlgName = vf_->getAlgName(nTermsB, nTermsA);
-  double secondAlgTime =
+  const bool secondIsQuad =
+      (secondAlgName == complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
+  const std::string secondSetupName =
+      secondIsQuad ? complexity::AlgEnum::VAL_OF_VAND_QUAD_SETUP
+                   : complexity::AlgEnum::VAL_OF_VAND_FFT_SETUP;
+  const double secondSolveSeq =
       complexity::Perf::predicted(secondAlgName, nTermsB, nTermsA);
+  const double secondSetupSeq =
+      complexity::Perf::predicted(secondSetupName, nTermsB, 1);
+  const double secondSetupPar =
+      predictParallelWallTime(secondSetupSeq, 1u, secondIsQuad);
+  const double secondSolvePar =
+      predictParallelWallTime(secondSolveSeq, nSolvesBPred, secondIsQuad);
+  const double secondAlgSeq =
+      secondSolveSeq + (std::isfinite(secondSetupSeq) ? secondSetupSeq : 0.0);
+  const double secondAlgTime =
+      secondSolvePar + (std::isfinite(secondSetupPar) ? secondSetupPar : 0.0);
+
   LAPP1_ << "  and " << nTermsA << " of size " << nTermsB << " x " << nTermsB
          << " vand systems, with alg " << secondAlgName;
-  LAPP1_ << "    predicted time " << secondAlgTime;
+  if (isParallel) {
+    LAPP1_ << "    predicted time " << secondAlgTime << " (1-thread: "
+           << secondAlgSeq << ")";
+  } else {
+    LAPP1_ << "    predicted time " << secondAlgTime;
+  }
   eqn = complexity::Perf::getEquation(secondAlgName);
   if (eqn) {
     LAPP1_ << "    equation " << *eqn;
   }
 
-  double evalTime =
-      complexity::Perf::predicted(complexity::AlgEnum::VAL_OF_EVAL, nTermsA, 1);
+  // Phase 1 performs nTermsA black-box evaluations per solve across all
+  // (nTermsB - 1) solves concurrently on pool_.
+  const uint64_t totalEvals =
+      static_cast<uint64_t>(nTermsA) * static_cast<uint64_t>(nSolvesAPred);
+  const double evalSeq = complexity::Perf::predicted(
+      complexity::AlgEnum::VAL_OF_EVAL, nTermsA, nTermsB - 1);
+  const double evalTime =
+      predictParallelWallTime(evalSeq, nSolvesAPred, true);
 
-  LAPP1_ << "  Will be evaluating black box " << nTermsA
-         << " times, predicted time " << evalTime;
+  if (isParallel) {
+    LAPP1_ << "  Will be evaluating black box " << totalEvals
+           << " times, predicted time " << evalTime << " (1-thread: " << evalSeq
+           << ")";
+  } else {
+    LAPP1_ << "  Will be evaluating black box " << totalEvals
+           << " times, predicted time " << evalTime;
+  }
   eqn = complexity::Perf::getEquation(complexity::AlgEnum::VAL_OF_EVAL);
   if (eqn) {
     LAPP1_ << "    equation " << *eqn;
   }
 
-  LAPP1_ << "Total predicted time for the stage "
-         << (firstAlgTime + secondAlgTime + evalTime);
+  if (isParallel) {
+    LAPP1_ << "Total predicted time for the stage "
+           << (firstAlgTime + secondAlgTime + evalTime) << " (1-thread: "
+           << (firstAlgSeq + secondAlgSeq + evalSeq) << ")";
+  } else {
+    LAPP1_ << "Total predicted time for the stage "
+           << (firstAlgTime + secondAlgTime + evalTime);
+  }
 
   LAPP1_ << "  polA terms: " << nTermsA << " variables: (" << nVarsA << "): ["
          << polA.getShortName() << "]";
