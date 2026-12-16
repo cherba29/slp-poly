@@ -109,3 +109,20 @@ cc_library(
         "//src/util:thread_pool",
     ],
 )
+
+cc_test(
+    name = "vand_solver_factory_test",
+    srcs = ["VandSolverFactory.t.cpp"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
+    deps = [
+        ":vand_solver_factory",
+        "//src/complexity:AlgEnum",
+        "//src/complexity:perf",
+        "//src/math/util:prime",
+        "//src/operation/field:setup",
+        "@boost//:test.so",
+    ],
+)

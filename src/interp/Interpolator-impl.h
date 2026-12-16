@@ -640,10 +640,10 @@ Interpolator<F>::sparseInterpolateStage(
     vanEntryInvSetA[tA] = vanEntrySetA[tA].getInverse();
   }
   // Build Vandermonde solver to be used on Vandermode matrices of this
-  // size with these entries.
+  // size with these entries (pass actual solve count so BEST matches prediction).
   LAPP1_ << "Building Vandermonde Solver of size " << nTermsA;
   boost::shared_ptr<math::vandermonde::Solver<F> > vSolverA =
-      vf_->newSolver(nTermsA, vanEntrySetA.get(), 1, &pool_);
+      vf_->newSolver(nTermsA, vanEntrySetA.get(), nTermsB - 1, &pool_);
 
   // Remaining variables are held constant
   boost::scoped_array<F> fixedVals(new F[nVars]);
@@ -773,10 +773,10 @@ Interpolator<F>::sparseInterpolateStage(
       new algebra::Polynomial<F>(varNames, nTermsA * nTermsB));
 
   // Build Vandermonde solver to be used on Vandermode matrices
-  // of this size with these entries
+  // of this size with these entries (pass actual solve count).
   LAPP1_ << "Building Vandermonde Solver of size " << nTermsB;
   boost::shared_ptr<math::vandermonde::Solver<F> > vSolverB =
-      vf_->newSolver(nTermsB, vanEntrySetB.get(), 1, &pool_);
+      vf_->newSolver(nTermsB, vanEntrySetB.get(), nTermsA, &pool_);
 
   // Phase 2: solve nTermsA independent nTermsB x nTermsB Vandermonde systems.
   // Each tA reads its own row &coeffAGrid[tA << nTermsBPw2] and writes a

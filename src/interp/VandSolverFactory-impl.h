@@ -64,7 +64,9 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries, int nSolve,
       if (0 != detail::getQuadFFTDiff(&diff, size, nSolve)) {
         return boost::shared_ptr<math::vandermonde::Solver<F> >();
       }
-      if (diff > 0) {
+      // diff = quadTotTime - fftTotTime, so diff <= 0 means QUAD is faster
+      // (or tied) and diff > 0 means FFT is faster.
+      if (diff <= 0) {
         LDBG_ << "Built QUAD Vandermonde";
         return SolverPtr(new PerfQuadSolver(
             complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size, entries, pool));
@@ -97,10 +99,11 @@ const char* VandSolverFactory<F>::getAlgName(unsigned int size,
       if (0 != detail::getQuadFFTDiff(&diff, size, nSolve)) {
         return NULL;
       }
-      if (diff < 0) {
-        return complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE;
-      } else {
+      // diff = quadTotTime - fftTotTime: choose QUAD when diff <= 0, else FFT.
+      if (diff <= 0) {
         return complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE;
+      } else {
+        return complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE;
       }
     }
     default:
