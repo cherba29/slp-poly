@@ -55,7 +55,15 @@ class Evaluator {
     }
   }
 
-  F operator()(const F* values);
+  ~Evaluator() { delete[] data_; }
+  Evaluator(const Evaluator&) = delete;
+  Evaluator& operator=(const Evaluator&) = delete;
+
+  // Thread-safe evaluation using a caller-supplied scratch buffer of length
+  // getDataSize(). Reads only immutable bytecode (code_) and varOrder_.
+  F eval(const F* values, F* scratch) const;
+
+  F operator()(const F* values) { return eval(values, data_); }
   //  F* operator()(const F* values, int n);
 
   template <typename T>
@@ -88,10 +96,10 @@ class Evaluator {
 };
 
 template <typename F>
-F Evaluator<F>::operator()(const F* values) {
+F Evaluator<F>::eval(const F* values, F* scratch) const {
   // const Field& homVal = values[nVars_];
   for (int i = 0; i < nVars_; i++) {
-    data_[varOrder_[i]] = values[i];
+    scratch[varOrder_[i]] = values[i];
   }
   typename std::vector<Instruction<F> >::const_iterator instr = code_->begin();
   for (int ip = 0; instr != code_->end(); ip++, ++instr) {
@@ -99,11 +107,11 @@ F Evaluator<F>::operator()(const F* values) {
     //       << instr->getDestination() << " "
     //       << instr->getSource1() << " "
     //       << instr->getSource2();
-    F& dest = data_[instr->getDestination()];
-    F& src1 = data_[instr->getSource1()];
+    F& dest = scratch[instr->getDestination()];
+    F& src1 = scratch[instr->getSource1()];
     switch (instr->getType().getId()) {
       case InstructionEnum::ADD: {
-        F& src2 = data_[instr->getSource2()];
+        F& src2 = scratch[instr->getSource2()];
         F::add(&dest, src1, src2);
         // LDBG_ << dest << " <-- " << src1 << " + " << src2;
         break;
@@ -120,7 +128,7 @@ F Evaluator<F>::operator()(const F* values) {
         break;
       }
       case InstructionEnum::MUL: {
-        F& src2 = data_[instr->getSource2()];
+        F& src2 = scratch[instr->getSource2()];
         F::multiply(&dest, src1, src2);
         // LDBG_ << "loc[" << instr->getDestination() << "] = " << dest << " <--
         // " << src1 << " * " << src2;
@@ -139,7 +147,7 @@ F Evaluator<F>::operator()(const F* values) {
         break;
       }
       case InstructionEnum::DIV: {
-        F& src2 = data_[instr->getSource2()];
+        F& src2 = scratch[instr->getSource2()];
         F::divide(&dest, src1, src2);
         // LDBG_ << "loc[" << instr->getDestination() << "] = " << dest << " <--
         // " << src1 << " / " << src2;
@@ -173,7 +181,7 @@ F Evaluator<F>::operator()(const F* values) {
         break;
       }
       case InstructionEnum::SUB: {
-        F& src2 = data_[instr->getSource2()];
+        F& src2 = scratch[instr->getSource2()];
         F::subtract(&dest, src1, src2);
         // LDBG_ << "loc[" << instr->getDestination() << "] = " << dest << " <--
         // " << src1 << " - " << src2;
@@ -250,7 +258,7 @@ F Evaluator<F>::operator()(const F* values) {
       }
     }
   }
-  return *(data_ + (code_->back().getDestination()));
+  return *(scratch + (code_->back().getDestination()));
   // return *result_;
 }
 

@@ -276,8 +276,13 @@ void transform(unsigned int logsize, const F* coeffs, F* result) {
   }
   const unsigned int size = (1 << logsize);
 
-  // Permute the input to bit-reversed order
-  boost::scoped_array<unsigned int> perm(bitrevPerm(logsize));
+  // Permute the input to bit-reversed order using thread-safe cached table.
+  boost::scoped_array<unsigned int> ownedPerm;
+  const unsigned int* __restrict__ perm = cachedBitrevPerm(logsize);
+  if (perm == nullptr) {
+    ownedPerm.reset(bitrevPerm(logsize));
+    perm = ownedPerm.get();
+  }
   for (unsigned int i = 0; i < size; i++) {
     result[i] = coeffs[perm[i]];
   }
@@ -311,8 +316,13 @@ void inverse(unsigned int logsize, const F* points, F* result) {
 
   const unsigned int size = (1 << logsize);
 
-  // Permute the input to bit-reversed order
-  boost::scoped_array<unsigned int> perm(bitrevPerm(logsize));
+  // Permute the input to bit-reversed order using thread-safe cached table.
+  boost::scoped_array<unsigned int> ownedPerm;
+  const unsigned int* __restrict__ perm = cachedBitrevPerm(logsize);
+  if (perm == nullptr) {
+    ownedPerm.reset(bitrevPerm(logsize));
+    perm = ownedPerm.get();
+  }
   for (unsigned int i = 0; i < size; i++) {
     result[i] = points[perm[i]];
   }
@@ -396,8 +406,12 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
   // Specialized Goldilocks convolution path: 1-multiply butterflies, pointwise
   // product, and O(1) 2^{-logdeg} scaling with a single shared bitrevPerm.
   if constexpr (math::is_goldilocks_field<F>::value) {
-    boost::scoped_array<unsigned int> perm(bitrevPerm(logdeg));
-    const unsigned int* __restrict__ p = perm.get();
+    boost::scoped_array<unsigned int> ownedPerm;
+    const unsigned int* __restrict__ p = cachedBitrevPerm(logdeg);
+    if (p == nullptr) {
+      ownedPerm.reset(bitrevPerm(logdeg));
+      p = ownedPerm.get();
+    }
     const F* roots = F::getPrimRoots();
     const F* invRoots = F::getPrimRootInvs();
 
@@ -440,9 +454,13 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
     const auto* rootsMont = F::getPrimRootsMont();
     const auto* invRootsMont = F::getPrimRootInvsMont();
     if (mont.isValid() && rootsMont != nullptr && invRootsMont != nullptr) {
-      // Compute the bit-reversal permutation once and reuse for all 3 FFTs.
-      boost::scoped_array<unsigned int> perm(bitrevPerm(logdeg));
-      const unsigned int* __restrict__ p = perm.get();
+      // Reuse thread-safe cached bit-reversal permutation across all 3 FFTs.
+      boost::scoped_array<unsigned int> ownedPerm;
+      const unsigned int* __restrict__ p = cachedBitrevPerm(logdeg);
+      if (p == nullptr) {
+        ownedPerm.reset(bitrevPerm(logdeg));
+        p = ownedPerm.get();
+      }
 
       // Fuse zero-padding and bit-reversal directly into leftFT, then forward FFT.
       for (unsigned int i = 0; i < limit; ++i) {

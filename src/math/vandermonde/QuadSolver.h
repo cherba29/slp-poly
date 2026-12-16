@@ -24,9 +24,9 @@ class QuadSolver : public Solver<F> {
 
   virtual unsigned int getMatrixSize() const { return size_; }
   virtual F getEntry(unsigned int i) const { return entries_[i]; }
-  virtual void solveTranspose(const F* values, F* result);
+  virtual void solveTranspose(const F* values, F* result) const;
 
-  virtual void evaluate(const F* coeffs, F* result);
+  virtual void evaluate(const F* coeffs, F* result) const;
 
  private:
   unsigned int size_;  // Size of Vandermonde system

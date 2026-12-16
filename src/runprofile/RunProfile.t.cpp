@@ -138,7 +138,7 @@ BOOST_AUTO_TEST_CASE(command_line_advanced_options) {
       "interp", "-t", "input.mpl", "-o", "output.yaml",
       "-f", "A32", "-r", "maxdeg", "-p", "none",
       "-l", "APPLICATION=debug", "--log-tags", "itml",
-      "--verify-stage", "3", "--verify-final", "5"
+      "--verify-stage", "3", "--verify-final", "5", "-j", "4"
   };
   int const argc = sizeof(argv) / sizeof(argv[0]);
   std::unique_ptr<runprofile::RunProfile> prof =
@@ -152,6 +152,7 @@ BOOST_AUTO_TEST_CASE(command_line_advanced_options) {
   BOOST_CHECK(prof->getInterpProfile());
   BOOST_CHECK_EQUAL(prof->getInterpProfile()->getVerifyStage(), 3);
   BOOST_CHECK_EQUAL(prof->getInterpProfile()->getVerifyFinal(), 5);
+  BOOST_CHECK_EQUAL(prof->getInterpProfile()->getNumThreads(), 4u);
   BOOST_CHECK_EQUAL(prof->getInterpProfile()->getVarOrder(),
                     interp::VarOrderEnum::MAX_DEGREE);
   BOOST_CHECK_EQUAL(prof->getInterpProfile()->getPrunningChoice(),

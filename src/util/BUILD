@@ -143,3 +143,31 @@ cc_test(
         "@boost//:test.so",
     ],
 )
+
+cc_library(
+    name = "thread_pool",
+    strip_include_prefix = "/src",
+    hdrs = [
+        "ThreadPool.h",
+    ],
+    linkopts = ["-lpthread"],
+    visibility = [
+        "//src/interp:__pkg__",
+        "//src/math/fft:__pkg__",
+        "//src/math/vandermonde:__pkg__",
+        "//src/run:__pkg__",
+    ],
+)
+
+cc_test(
+    name = "thread_pool_test",
+    srcs = ["ThreadPool.t.cpp"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
+    deps = [
+        ":thread_pool",
+        "@boost//:test.so",
+    ],
+)

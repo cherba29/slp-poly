@@ -21,6 +21,8 @@
 #include "math/util/random.h"
 #include "math/util/static.h"
 
+#include <mutex>
+
 #ifdef __LP64__
 
 namespace math::field {
@@ -208,11 +210,11 @@ class GoldilocksField {
 
   // Precomputed 2^k-th primitive roots of unity (k = 0..31) and their inverses.
   static __forceinline const GoldilocksField* getPrimRoots() {
-    if (!initialized_) init();
+    init();
     return primRoots_;
   }
   static __forceinline const GoldilocksField* getPrimRootInvs() {
-    if (!initialized_) init();
+    init();
     return primRootInvs_;
   }
 
@@ -226,7 +228,7 @@ class GoldilocksField {
   static constexpr unsigned int kMaxOrder = 64;
   static GoldilocksField primRoots_[kMaxOrder];
   static GoldilocksField primRootInvs_[kMaxOrder];
-  inline static bool initialized_ = false;
+  inline static std::once_flag initOnce_;
 
   static bool init();
 

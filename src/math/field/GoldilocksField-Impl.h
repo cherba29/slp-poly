@@ -279,13 +279,12 @@ inline void GoldilocksField::toString(char* buffer) const {
 }
 
 inline bool GoldilocksField::init() {
-  if (!initialized_) {
+  std::call_once(initOnce_, []() {
     // Compute 2^k-th primitive roots of unity (k = 1..32) and their inverses.
     // Standard form is used directly in Goldilocks FFT butterflies (no R scale).
     computePrimitiveRoots<GoldilocksField>(GoldilocksField(-1), primRoots_,
                                            primRootInvs_, kMaxOrder);
-    initialized_ = true;
-  }
+  });
   return true;
 }
 

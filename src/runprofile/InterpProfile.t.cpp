@@ -81,6 +81,9 @@ BOOST_AUTO_TEST_CASE(interp_profile_getters_setters) {
   profile.setVerifyFinal(10);
   BOOST_CHECK_EQUAL(profile.getVerifyFinal(), 10);
 
+  profile.setNumThreads(6);
+  BOOST_CHECK_EQUAL(profile.getNumThreads(), 6u);
+
   profile.setVarOrder(interp::VarOrderEnum::MAX_DEGREE);
   BOOST_CHECK_EQUAL(profile.getVarOrder(), interp::VarOrderEnum::MAX_DEGREE);
 

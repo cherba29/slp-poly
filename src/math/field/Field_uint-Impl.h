@@ -401,8 +401,11 @@ typename Field_uint<UIntType, MOD>::ubase_type
         sizeof(Field_uint<UIntType, MOD>::sbase_type) * 8];
 
 template <typename UIntType, UIntType MOD>
+std::once_flag Field_uint<UIntType, MOD>::initOnce;
+
+template <typename UIntType, UIntType MOD>
 bool Field_uint<UIntType, MOD>::init() {
-  if (!Field_uint<UIntType, MOD>::initialized) {
+  std::call_once(initOnce, []() {
     constexpr unsigned int kMaxOrder =
         sizeof(Field_uint<UIntType, MOD>::sbase_type) * 8;
     const unsigned int order = computePrimitiveRoots<Field_uint<UIntType, MOD> >(
@@ -416,8 +419,7 @@ bool Field_uint<UIntType, MOD>::init() {
         primRootInvsMont[i] = mont.toMont(primRootInvs[i].rawVal());
       }
     }
-    Field_uint<UIntType, MOD>::initialized = true;
-  }
+  });
   return true;
 }
 

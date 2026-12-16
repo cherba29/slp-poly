@@ -12,6 +12,7 @@
 #include "interp/PrunningEnum.h"
 #include "interp/VarOrderEnum.h"
 #include "math/util/prime.h"
+#include "util/ThreadPool.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -34,12 +35,16 @@ class Interpolator {
   Interpolator(boost::shared_ptr<VandSolverFactory<F> > vf,
                const typename algebra::PartialPolynomial<F>::OrderByFunctor&
                    polOrderSortBy,
-               PrunningEnum prn, int verifyStage, int verifyFinal)
+               PrunningEnum prn, int verifyStage, int verifyFinal,
+               unsigned int numThreads = 0)
       : vf_(vf),
         polOrderSortBy_(polOrderSortBy),
         prn_(prn),
         verifyStage_(verifyStage),
-        verifyFinal_(verifyFinal) {}
+        verifyFinal_(verifyFinal),
+        pool_(util::ThreadPool::resolveThreadCount(numThreads)) {}
+
+  unsigned int getNumThreads() const { return pool_.size(); }
 
   /**
    * @brief  Interpolate evaluator
@@ -118,6 +123,7 @@ class Interpolator {
 
   unsigned int verifyStage_;
   unsigned int verifyFinal_;
+  util::ThreadPool pool_;
 };
 
 }  // namespace interp

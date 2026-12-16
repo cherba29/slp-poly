@@ -86,7 +86,7 @@ FFTSolver<F>::~FFTSolver() {
 }
 
 template <typename F>
-void FFTSolver<F>::solveTranspose(const F* values, F* result) {
+void FFTSolver<F>::solveTranspose(const F* values, F* result) const {
   F* right = new F[2 * size_ + 1];
   F* prod = new F[2 * size_ + 1];
 
@@ -123,7 +123,7 @@ void FFTSolver<F>::solveTranspose(const F* values, F* result) {
 // M_{k-1,1} = prod_{i=n/2{^{n-1} (x-e_i) i.e. subprod_[k-1] coeffs n/2...n-1
 
 template <typename F>
-void FFTSolver<F>::evaluate(const F* coeffs, F* result) {
+void FFTSolver<F>::evaluate(const F* coeffs, F* result) const {
   for (unsigned int i = 0; i < size_; i++) {
     result[i] = coeffs[i];
   }

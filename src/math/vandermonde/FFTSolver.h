@@ -111,9 +111,9 @@ class FFTSolver : public Solver<F> {
 
   virtual F getEntry(unsigned int i) const { return -subprods_[0][i]; }
 
-  virtual void solveTranspose(const F* values, F* result);
+  virtual void solveTranspose(const F* values, F* result) const;
 
-  virtual void evaluate(const F* coeffs, F* result);
+  virtual void evaluate(const F* coeffs, F* result) const;
 
  private:
   unsigned int size_;    /**< size_ number of values to solve for */

@@ -11,6 +11,7 @@
 #include "math/util/static.h"
 
 #include <boost/scoped_array.hpp>
+#include <mutex>
 
 namespace math::field {
 /**
@@ -394,21 +395,21 @@ class Field_uint {
   __forceinline static Field_uint* allocSq2p(unsigned int size);
 
   __forceinline static const Field_uint* getPrimRoots() {
-    if (!initialized) init();
+    init();
     return primRoots;
   }
   __forceinline static const Field_uint* getPrimRootInvs() {
-    if (!initialized) init();
+    init();
     return primRootInvs;
   }
   // Precomputed primitive roots and inverses in Montgomery form (root * R mod MOD)
   // used directly by math::fft::detail::butterfliesMont.
   __forceinline static const ubase_type* getPrimRootsMont() {
-    if (!initialized) init();
+    init();
     return primRootsMont;
   }
   __forceinline static const ubase_type* getPrimRootInvsMont() {
-    if (!initialized) init();
+    init();
     return primRootInvsMont;
   }
 
@@ -447,7 +448,8 @@ class Field_uint {
   static ubase_type primRootsMont[sizeof(sbase_type) * 8];
   static ubase_type primRootInvsMont[sizeof(sbase_type) * 8];
 
-  // Flag whether primitive roots have been computed
+  // Thread-safe one-time initialization guard for primitive root tables.
+  static std::once_flag initOnce;
   static bool initialized;
   static bool init();
 

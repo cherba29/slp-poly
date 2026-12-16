@@ -352,8 +352,11 @@ class Interpolation {
     interp::Interpolator<F> interp(
         getVandermondeFactory<F>(), getInterpPolynomialOrder<F>(),
         interpProfile_->getPrunningChoice(), interpProfile_->getVerifyStage(),
-        interpProfile_->getVerifyFinal());
+        interpProfile_->getVerifyFinal(), interpProfile_->getNumThreads());
 
+    LAPP1_ << "Using " << interp.getNumThreads()
+           << " thread(s) for interpolation";
+    m["threads"] = interp.getNumThreads();
     LAPP1_ << "--- Interpolating ---";
     // Interpolate the evaluator
     boost::shared_ptr<algebra::Polynomial<F> const> pol =

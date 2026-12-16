@@ -453,12 +453,15 @@ Field_uint2x<UIntType, MOD1, MOD2>
              Field_uint2x<UIntType, MOD1, MOD2>::fourier2::ORDER>::value];
 
 template <typename UIntType, UIntType MOD1, UIntType MOD2>
+std::once_flag Field_uint2x<UIntType, MOD1, MOD2>::initOnce;
+
+template <typename UIntType, UIntType MOD1, UIntType MOD2>
 bool Field_uint2x<UIntType, MOD1, MOD2>::init() {
-  if (!Field_uint2x<UIntType, MOD1, MOD2>::initialized) {
+  std::call_once(initOnce, []() {
     computePrimitiveRoots<Field_uint2x<UIntType, MOD1, MOD2> >(
         Field_uint2x<UIntType, MOD1, MOD2>(-1), primRoots, primRootInvs,
         min<fourier1::ORDER, fourier2::ORDER>::value);
-  }
+  });
   return true;
 }
 

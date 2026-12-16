@@ -45,7 +45,7 @@ class Solver {
    * @param values input \f$\hat{a}\f$ above, of size set in constructor
    * @param result output \f$\hat{x}\f$ above, same size as values
    */
-  virtual void solveTranspose(const F* values, F* result) = 0;
+  virtual void solveTranspose(const F* values, F* result) const = 0;
 
   /**
    * Evaluate given polynomial with coefficients coeffs on entry values given in
@@ -55,7 +55,7 @@ class Solver {
    * j=0,\ldots,n-1\f$ where n is size with which this object was setup and e_j
    * are entries.
    */
-  virtual void evaluate(const F* coeffs, F* result) = 0;
+  virtual void evaluate(const F* coeffs, F* result) const = 0;
 
  private:
 };

@@ -107,7 +107,7 @@ QuadSolver<F>::~QuadSolver() {
 }
 
 template <class F>
-void QuadSolver<F>::solveTranspose(const F* values, F* result) {
+void QuadSolver<F>::solveTranspose(const F* values, F* result) const {
   if (size_ == 0) {
     return;
   }
@@ -350,7 +350,7 @@ void QuadSolver<F>::solveTranspose(const F* values, F* result) {
 }
 
 template <class F>
-void QuadSolver<F>::evaluate(const F* coeffs, F* result) {
+void QuadSolver<F>::evaluate(const F* coeffs, F* result) const {
   if (size_ == 0) {
     return;
   }

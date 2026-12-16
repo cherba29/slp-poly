@@ -265,6 +265,7 @@ std::unique_ptr<RunProfile> CommandLine::getRunProfile(int argc, char* argv[]) {
   // Declare interpolation supported options.
   int verifyStage;
   int verifyFinal;
+  unsigned int numThreads;
   std::ostringstream usageMsg;
   usageMsg << "Interpolation\n  usage: " << argv[0]
            << " -t [options] <input file> <output file>\n\n"
@@ -365,7 +366,9 @@ std::unique_ptr<RunProfile> CommandLine::getRunProfile(int argc, char* argv[]) {
                        " seed or field in that case.")(
           "verify-final", po::value<int>(&verifyFinal)->default_value(10),
           "Compare evaluated black box and final "
-          " interpolated polynomial at random points.");
+          " interpolated polynomial at random points.")(
+          "threads,j", po::value<unsigned int>(&numThreads)->default_value(0),
+          "Number of worker threads for interpolation (0 = auto-detect).");
   // Declare a group of options that will be
   // allowed both on command line and in config file
   // @todo - define configuration file
@@ -572,6 +575,7 @@ std::unique_ptr<RunProfile> CommandLine::getRunProfile(int argc, char* argv[]) {
 
     iprof->setVerifyStage(verifyStage);
     iprof->setVerifyFinal(verifyFinal);
+    iprof->setNumThreads(numThreads);
 
     interp::VarOrderEnum varOrder;
     if (!varOrder.setToValue(orderStr.c_str()) ||

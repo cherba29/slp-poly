@@ -28,6 +28,13 @@ namespace fft {
 unsigned int* bitrevPerm(unsigned int logsize);
 
 /**
+ * @brief Thread-safe cached read-only bit-reversal permutation of 2^logsize
+ *        items (eliminates per-FFT heap allocations and malloc contention
+ *        across worker threads). Returns nullptr if logsize > 24.
+ */
+const unsigned int* cachedBitrevPerm(unsigned int logsize);
+
+/**
  * @brief Decimate-in-time fast Fourier transform
  * permute coefficients and apply butterflies on primitive roots
  * Complexity O(2^logsize)

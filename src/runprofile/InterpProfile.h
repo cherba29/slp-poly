@@ -30,12 +30,15 @@ class InterpProfile {
         varInterpOrder_(interp::VarOrderEnum::UNKNOWN),
         fieldOption_(FieldOptionEnum::UNKNOWN),
         verifyStage_(0),
-        verifyFinal_(0) {}
+        verifyFinal_(0),
+        numThreads_(0) {}
 
   void setVerifyStage(unsigned int val) { verifyStage_ = val; }
   unsigned int getVerifyStage() const { return verifyStage_; }
   void setVerifyFinal(unsigned int val) { verifyFinal_ = val; }
   unsigned int getVerifyFinal() const { return verifyFinal_; }
+  void setNumThreads(unsigned int val) { numThreads_ = val; }
+  unsigned int getNumThreads() const { return numThreads_; }
 
   const interp::VarOrderEnum& getVarOrder() const { return varInterpOrder_; }
   void setVarOrder(const interp::VarOrderEnum& val) { varInterpOrder_ = val; }
@@ -91,6 +94,8 @@ class InterpProfile {
   unsigned int verifyStage_;
   /** Verify final polynomial at this many random points */
   unsigned int verifyFinal_;
+  /** Number of worker threads for interpolation (0 = auto-detect) */
+  unsigned int numThreads_;
   boost::optional<std::string> asmFileName_;
   boost::optional<std::string> saveFileName_;
   boost::optional<int> randomSeed_;

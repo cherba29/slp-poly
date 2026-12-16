@@ -9,6 +9,8 @@
 #include "math/util/random.h"
 #include "math/util/static.h"
 
+#include <mutex>
+
 #include <boost/scoped_array.hpp>
 
 namespace math::field {
@@ -381,6 +383,7 @@ class Field_uint2x {
   static Field_uint2x
       primRootInvs[min<fourier1::ORDER, fourier2::ORDER>::value];
 
+  static std::once_flag initOnce;
   static bool initialized;
   static bool init();
 
