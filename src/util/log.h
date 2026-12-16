@@ -54,8 +54,8 @@
 
 namespace logging {
 
-typedef boost::log::sources::severity_channel_logger<LogLevelEnum,
-                                                     LogModuleEnum>
+typedef boost::log::sources::severity_channel_logger_mt<LogLevelEnum,
+                                                        LogModuleEnum>
     logger_type;
 
 typedef boost::log::sinks::synchronous_sink<
