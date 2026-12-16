@@ -301,7 +301,7 @@ class Interpolation {
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_VAND_FFT_SETUP,
-                       operation::vandermonde::FFTSetup<F>(),
+                       operation::vandermonde::FFTSetup<F>(&seqBenchPool),
                        BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_VAND_FFT_SETUP);
@@ -319,7 +319,7 @@ class Interpolation {
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
         Perf::exercise(AlgEnum::VAL_OF_VAND_FFT_SOLVE,
-                       operation::vandermonde::FFTSolve<F>(),
+                       operation::vandermonde::FFTSolve<F>(&seqBenchPool),
                        BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
             Perf::getEquation(AlgEnum::VAL_OF_VAND_FFT_SOLVE);

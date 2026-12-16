@@ -7,6 +7,7 @@
  */
 
 #include "math/vandermonde/Solver.h"
+#include "util/ThreadPool.h"
 
 namespace math::vandermonde {
 
@@ -97,13 +98,17 @@ template <class F>
 class FFTSolver : public Solver<F> {
  public:
   /**
-   * @brief Setup FFT transpose Vandermode solver.
+   * @brief Setup FFT transpose Vandermonde solver.
    * @param size - input matrix size
    * @param entries - first (second) row in transpose Vandermonde matrix
-   * other entries are powers of these. \$fa_{i,j}=v_j^i\f$.
+   * other entries are powers of these. \f$a_{i,j}=v_j^i\f$.
+   * @param pool - optional thread pool for intra-solver parallelism (defaults
+   *               to util::ThreadPool::global(); runs sequentially when called
+   *               inside an active pool worker to prevent oversubscription).
    * The complexity of this setup is \f$O(n\log^2 n)\f$ where n is the size.
    */
-  FFTSolver(unsigned int size, const F* entries);
+  FFTSolver(unsigned int size, const F* entries,
+            util::ThreadPool* pool = nullptr);
 
   virtual ~FFTSolver();
 
@@ -120,6 +125,7 @@ class FFTSolver : public Solver<F> {
   unsigned int logsize_; /**< size_ < 2^logsize_ */
   F* scalars_;           /**< Pre-inverted \f$\alpha_i^{-1}\f$ (batch-inverted in ctor) */
   F** subprods_;
+  util::ThreadPool* pool_; /**< Shared thread pool (non-owning) */
 };
 
 }  // namespace math::vandermonde

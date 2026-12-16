@@ -287,4 +287,139 @@ BOOST_AUTO_TEST_CASE(vand_quad_parallel_low_fourier_order_fallback) {
   }
 }
 
+//******************************************************************************
+// Verifies intra-solver multi-threaded FFTSolver (Option 3) produces bit-for-bit
+// identical setup, evaluate (including in-place), and solveTranspose (including
+// in-place) results across all field types, for both power-of-2 and arbitrary
+// non-power-of-2 sizes.
+BOOST_AUTO_TEST_CASE_TEMPLATE(vand_fft_parallel_equivalence, F,
+                              math::FieldTypes) {
+  math::FieldFixture<F> f;
+  BOOST_CHECK(f);
+
+  util::ThreadPool seqPool(1);
+  util::ThreadPool parPool(4);
+
+  const unsigned int testSizes[] = {257u, 512u, 533u};
+  for (unsigned int size : testSizes) {
+    boost::scoped_array<F> entries(new F[size]);
+    boost::scoped_array<F> coeffs(new F[size]);
+    boost::scoped_array<F> rhs(new F[size]);
+    for (unsigned int i = 0; i < size; ++i) {
+      entries[i] = F(static_cast<typename F::sbase_type>(i + 1));
+      coeffs[i].invertableRandom();
+      rhs[i].invertableRandom();
+    }
+
+    math::vandermonde::FFTSolver<F> seqSolver(size, entries.get(), &seqPool);
+    math::vandermonde::FFTSolver<F> parSolver(size, entries.get(), &parPool);
+
+    boost::scoped_array<F> evalSeq(new F[size]);
+    boost::scoped_array<F> evalPar(new F[size]);
+    seqSolver.evaluate(coeffs.get(), evalSeq.get());
+    parSolver.evaluate(coeffs.get(), evalPar.get());
+    for (unsigned int i = 0; i < size; ++i) {
+      BOOST_REQUIRE_EQUAL(evalPar[i], evalSeq[i]);
+    }
+
+    // In-place evaluate (coeffs == result) under multi-threading.
+    boost::scoped_array<F> evalInPlace(new F[size]);
+    for (unsigned int i = 0; i < size; ++i) evalInPlace[i] = coeffs[i];
+    parSolver.evaluate(evalInPlace.get(), evalInPlace.get());
+    for (unsigned int i = 0; i < size; ++i) {
+      BOOST_REQUIRE_EQUAL(evalInPlace[i], evalSeq[i]);
+    }
+
+    // solveTranspose equivalence + in-place solveTranspose under multi-threading.
+    boost::scoped_array<F> solSeq(new F[size]);
+    boost::scoped_array<F> solPar(new F[size]);
+    seqSolver.solveTranspose(rhs.get(), solSeq.get());
+    parSolver.solveTranspose(rhs.get(), solPar.get());
+    for (unsigned int i = 0; i < size; ++i) {
+      BOOST_REQUIRE_EQUAL(solPar[i], solSeq[i]);
+    }
+
+    boost::scoped_array<F> solInPlace(new F[size]);
+    for (unsigned int i = 0; i < size; ++i) solInPlace[i] = rhs[i];
+    parSolver.solveTranspose(solInPlace.get(), solInPlace.get());
+    for (unsigned int i = 0; i < size; ++i) {
+      BOOST_REQUIRE_EQUAL(solInPlace[i], solSeq[i]);
+    }
+  }
+}
+
+namespace {
+
+template <typename F>
+void verifyLargeParallelFftAndPolyProduct() {
+  util::ThreadPool seqPool(1);
+  util::ThreadPool parPool(4);
+
+  // Direct parallel polyProduct verification at nCoeffs = 8193 (limit = 32768,
+  // logdeg = 15 >= parFftMinLogDeg for both 32-bit AVX2 and 64-bit/generic).
+  const unsigned int nCoeffs = 8193u;
+  boost::scoped_array<F> left(new F[nCoeffs]);
+  boost::scoped_array<F> right(new F[nCoeffs]);
+  boost::scoped_array<F> prodSeq(new F[nCoeffs]);
+  boost::scoped_array<F> prodPar(new F[nCoeffs]);
+  for (unsigned int i = 0; i < nCoeffs; ++i) {
+    left[i].invertableRandom();
+    right[i].invertableRandom();
+  }
+  math::fft::polyProduct<F>(nCoeffs, left.get(), right.get(), prodSeq.get(),
+                            &seqPool);
+  math::fft::polyProduct<F>(nCoeffs, left.get(), right.get(), prodPar.get(),
+                            &parPool);
+  for (unsigned int i = 0; i < nCoeffs; ++i) {
+    BOOST_REQUIRE_EQUAL(prodPar[i], prodSeq[i]);
+  }
+
+  // In-place parallel polyProduct (prod == left).
+  boost::scoped_array<F> prodInPlace(new F[nCoeffs]);
+  for (unsigned int i = 0; i < nCoeffs; ++i) prodInPlace[i] = left[i];
+  math::fft::polyProduct<F>(nCoeffs, prodInPlace.get(), right.get(),
+                            prodInPlace.get(), &parPool);
+  for (unsigned int i = 0; i < nCoeffs; ++i) {
+    BOOST_REQUIRE_EQUAL(prodInPlace[i], prodSeq[i]);
+  }
+
+  // Large non-power-of-2 FFTSolver (triggers parallel polyProduct inside
+  // solveTranspose and inner-parallel top-level divisions for 64-bit/generic).
+  const unsigned int size = 4103u;
+  boost::scoped_array<F> entries(new F[size]);
+  boost::scoped_array<F> rhs(new F[size]);
+  for (unsigned int i = 0; i < size; ++i) {
+    entries[i] = F(static_cast<typename F::sbase_type>(i + 1));
+    rhs[i].invertableRandom();
+  }
+  math::vandermonde::FFTSolver<F> seqSolver(size, entries.get(), &seqPool);
+  math::vandermonde::FFTSolver<F> parSolver(size, entries.get(), &parPool);
+  boost::scoped_array<F> solSeq(new F[size]);
+  boost::scoped_array<F> solPar(new F[size]);
+  seqSolver.solveTranspose(rhs.get(), solSeq.get());
+  parSolver.solveTranspose(rhs.get(), solPar.get());
+  for (unsigned int i = 0; i < size; ++i) {
+    BOOST_REQUIRE_EQUAL(solPar[i], solSeq[i]);
+  }
+}
+
+}  // namespace
+
+// Exercises every parallel polyProduct & large FFTSolver kernel path:
+// AVX2 31-bit (P31), AVX2 30-bit lazy (P30), Goldilocks64, 64-bit Montgomery
+// (A64), and generic composite (Field_uint2x).
+BOOST_AUTO_TEST_CASE(vand_fft_parallel_large_kernels) {
+  verifyLargeParallelFftAndPolyProduct<
+      math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P31> >();
+  verifyLargeParallelFftAndPolyProduct<
+      math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P30> >();
+#ifdef __LP64__
+  verifyLargeParallelFftAndPolyProduct<math::field::GoldilocksField>();
+  verifyLargeParallelFftAndPolyProduct<
+      math::field::Field_uint<uint64_t, math::Prime<uint64_t>::A> >();
+#endif
+  verifyLargeParallelFftAndPolyProduct<math::field::Field_uint2x<
+      uint32_t, math::Prime<uint32_t>::A, math::Prime<uint32_t>::B> >();
+}
+
 BOOST_AUTO_TEST_SUITE_END();

@@ -56,7 +56,7 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries, int nSolve,
     case VandSolveTypeEnum::FFT: {
       LTRC_ << "Building FFT Vandermonde of size: " << size;
       return SolverPtr(new PerfFFTSolver(
-          complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE, size, entries));
+          complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE, size, entries, pool));
     }
     case VandSolveTypeEnum::BEST: {
       LTRC_ << "Building BEST Vandermonde of size: " << size;
@@ -71,7 +71,7 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries, int nSolve,
       } else {
         LDBG_ << "Built FFT Vandermonde";
         return SolverPtr(new PerfFFTSolver(
-            complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE, size, entries));
+            complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE, size, entries, pool));
       }
     }
     case VandSolveTypeEnum::UNKNOWN:

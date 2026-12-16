@@ -28,6 +28,8 @@ cc_library(
         "//src/math/fft:algorithm",
         "//src/math/util:modular-x86",
         "//src/util:smart_assert",
+        "//src/util:thread_pool",
+        "@boost//:smart_ptr",
     ],
 )
 

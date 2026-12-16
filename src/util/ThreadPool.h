@@ -20,14 +20,32 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
 
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
+#include <immintrin.h>
+#endif
+
 namespace util {
+
+namespace detail {
+inline void cpuRelax() noexcept {
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
+  _mm_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+  asm volatile("yield" ::: "memory");
+#else
+  std::this_thread::yield();
+#endif
+}
+}  // namespace detail
 
 class ThreadPool {
  public:
@@ -59,12 +77,14 @@ class ThreadPool {
   explicit ThreadPool(unsigned int numThreads = defaultThreadCount())
       : numThreads_(numThreads > 0u ? numThreads : 1u),
         stop_(false),
-        generation_(0),
-        activeWorkers_(0),
-        remaining_(0),
-        currentTask_(nullptr) {
+        remaining_(0u),
+        callerSleeping_(false) {
     // Spawn (numThreads_ - 1) persistent workers; caller executes worker 0.
     const unsigned int bgWorkers = numThreads_ - 1u;
+    slots_.reserve(bgWorkers);
+    for (unsigned int i = 0; i < bgWorkers; ++i) {
+      slots_.emplace_back(std::make_unique<WorkerSlot>());
+    }
     workers_.reserve(bgWorkers);
     for (unsigned int w = 1; w <= bgWorkers; ++w) {
       workers_.emplace_back(&ThreadPool::workerLoop, this, w);
@@ -72,12 +92,13 @@ class ThreadPool {
   }
 
   ~ThreadPool() {
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      stop_ = true;
-      ++generation_;
+    stop_.store(true, std::memory_order_seq_cst);
+    for (auto& slot : slots_) {
+      {
+        std::lock_guard<std::mutex> lock(slot->mtx);
+      }
+      slot->cv.notify_one();
     }
-    cvWork_.notify_all();
     for (std::thread& t : workers_) {
       if (t.joinable()) {
         t.join();
@@ -130,14 +151,20 @@ class ThreadPool {
     };
 
     const unsigned int bgCount = active - 1u;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      currentTask_ = &runSafe;
-      activeWorkers_ = active;
-      remaining_.store(bgCount, std::memory_order_release);
-      ++generation_;
+    remaining_.store(bgCount, std::memory_order_relaxed);
+    // Wake only the bgCount needed workers via private cache-line slots,
+    // avoiding futex wakeups for idle workers and mutex contention on hot runs.
+    for (unsigned int i = 0; i < bgCount; ++i) {
+      WorkerSlot& slot = *slots_[i];
+      slot.task = &runSafe;
+      slot.gen.fetch_add(1u, std::memory_order_seq_cst);
+      if (slot.sleeping.load(std::memory_order_seq_cst)) {
+        {
+          std::lock_guard<std::mutex> lock(slot.mtx);
+        }
+        slot.cv.notify_one();
+      }
     }
-    cvWork_.notify_all();
 
     // Participate as worker 0 on the calling thread.
     struct Guard {
@@ -147,18 +174,20 @@ class ThreadPool {
     } guard;
     runSafe(0u);
 
-    // Wait for all background workers of this generation to finish.
+    // Hybrid spin-then-sleep wait for all active background workers to finish.
+    for (int spin = 0; spin < kCallerSpinIters; ++spin) {
+      if (remaining_.load(std::memory_order_acquire) == 0u) {
+        break;
+      }
+      detail::cpuRelax();
+    }
     if (remaining_.load(std::memory_order_acquire) != 0u) {
       std::unique_lock<std::mutex> lock(doneMutex_);
+      callerSleeping_.store(true, std::memory_order_seq_cst);
       cvDone_.wait(lock, [this]() {
         return remaining_.load(std::memory_order_acquire) == 0u;
       });
-    }
-
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      currentTask_ = nullptr;
-      activeWorkers_ = 0u;
+      callerSleeping_.store(false, std::memory_order_relaxed);
     }
 
     if (firstException) {
@@ -201,28 +230,49 @@ class ThreadPool {
   }
 
  private:
+  static constexpr int kWorkerSpinIters = 20000;
+  static constexpr int kCallerSpinIters = 20000;
+
+  // Per-worker cache-line-padded wakeup slot: avoids false sharing and never
+  // wakes idle workers when activeWorkers < numThreads_.
+  struct alignas(64) WorkerSlot {
+    std::atomic<uint64_t> gen{0u};
+    std::atomic<bool> sleeping{false};
+    std::function<void(unsigned int)>* task{nullptr};
+    std::mutex mtx;
+    std::condition_variable cv;
+  };
+
   void workerLoop(unsigned int workerId) {
     tlsInWorker_ = true;
-    uint64_t seenGen = 0;
+    WorkerSlot& slot = *slots_[workerId - 1u];
+    uint64_t seenGen = 0u;
     for (;;) {
-      std::function<void(unsigned int)>* taskPtr = nullptr;
-      {
-        std::unique_lock<std::mutex> lock(mutex_);
-        cvWork_.wait(lock, [this, seenGen]() {
-          return stop_ || generation_ != seenGen;
-        });
-        if (stop_) {
-          return;
+      for (int spin = 0; spin < kWorkerSpinIters; ++spin) {
+        if (slot.gen.load(std::memory_order_acquire) != seenGen ||
+            stop_.load(std::memory_order_acquire)) {
+          break;
         }
-        seenGen = generation_;
-        if (workerId < activeWorkers_) {
-          taskPtr = currentTask_;
-        }
+        detail::cpuRelax();
       }
-      if (taskPtr != nullptr) {
-        (*taskPtr)(workerId);
-        // Decrement active background counter; last worker wakes caller.
-        if (remaining_.fetch_sub(1u, std::memory_order_acq_rel) == 1u) {
+      if (slot.gen.load(std::memory_order_acquire) == seenGen &&
+          !stop_.load(std::memory_order_acquire)) {
+        std::unique_lock<std::mutex> lock(slot.mtx);
+        slot.sleeping.store(true, std::memory_order_seq_cst);
+        slot.cv.wait(lock, [this, &slot, seenGen]() {
+          return slot.gen.load(std::memory_order_acquire) != seenGen ||
+                 stop_.load(std::memory_order_acquire);
+        });
+        slot.sleeping.store(false, std::memory_order_relaxed);
+      }
+      if (stop_.load(std::memory_order_acquire)) {
+        return;
+      }
+      seenGen = slot.gen.load(std::memory_order_acquire);
+      (*slot.task)(workerId);
+      // Decrement active background counter; last worker wakes caller if needed.
+      if (remaining_.fetch_sub(1u, std::memory_order_seq_cst) == 1u) {
+        if (callerSleeping_.load(std::memory_order_seq_cst)) {
           std::lock_guard<std::mutex> dlock(doneMutex_);
           cvDone_.notify_one();
         }
@@ -233,19 +283,16 @@ class ThreadPool {
   inline static thread_local bool tlsInWorker_ = false;
 
   unsigned int numThreads_;
+  std::vector<std::unique_ptr<WorkerSlot> > slots_;
   std::vector<std::thread> workers_;
 
   std::mutex dispatchMutex_;
-  std::mutex mutex_;
-  std::condition_variable cvWork_;
+  std::atomic<bool> stop_;
+
   std::mutex doneMutex_;
   std::condition_variable cvDone_;
-
-  bool stop_;
-  uint64_t generation_;
-  unsigned int activeWorkers_;
   std::atomic<unsigned int> remaining_;
-  std::function<void(unsigned int)>* currentTask_;
+  std::atomic<bool> callerSleeping_;
 };
 
 }  // namespace util

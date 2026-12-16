@@ -18,6 +18,7 @@ cc_library(
         "//src/math/util:modular-x86",
         "//src/util:log",
         "//src/util:smart_assert",
+        "//src/util:thread_pool",
         "@boost//:smart_ptr",
     ],
 )

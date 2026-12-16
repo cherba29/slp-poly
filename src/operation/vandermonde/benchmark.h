@@ -85,8 +85,12 @@ class QuadSolve {
 
 template <typename F>
 class FFTSetup {
+  util::ThreadPool* pool_;
+
  public:
   typedef complexity::NLogN2Equation ComplexityEquation;
+
+  explicit FFTSetup(util::ThreadPool* pool = nullptr) : pool_(pool) {}
 
   long double operator()(long double size) {
     if (size < 1) {
@@ -104,7 +108,7 @@ class FFTSetup {
     }
 
     const auto start = std::chrono::steady_clock::now();
-    math::vandermonde::FFTSolver<F> testVand(sz, testEntries.get());
+    math::vandermonde::FFTSolver<F> testVand(sz, testEntries.get(), pool_);
     // testVand.solveTranspose(testEntries.get(), result.get());
     return std::chrono::duration<long double>(
                std::chrono::steady_clock::now() - start)
@@ -114,8 +118,12 @@ class FFTSetup {
 
 template <typename F>
 class FFTSolve {
+  util::ThreadPool* pool_;
+
  public:
   typedef complexity::NLogN2Equation ComplexityEquation;
+
+  explicit FFTSolve(util::ThreadPool* pool = nullptr) : pool_(pool) {}
 
   long double operator()(long double size) {
     if (size < 1) {
@@ -132,7 +140,7 @@ class FFTSolve {
       testEntries[i] = testEntries[i - 1] + testEntries[0];
     }
 
-    math::vandermonde::FFTSolver<F> testVand(sz, testEntries.get());
+    math::vandermonde::FFTSolver<F> testVand(sz, testEntries.get(), pool_);
     const auto start = std::chrono::steady_clock::now();
     testVand.solveTranspose(testEntries.get(), result.get());
 

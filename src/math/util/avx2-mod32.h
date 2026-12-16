@@ -28,6 +28,7 @@
 
 #include <boost/scoped_array.hpp>
 #include <cstdint>
+#include <vector>
 
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #define NTRP_HAS_AVX2_DISPATCH 1
@@ -267,11 +268,13 @@ NTRP_AVX2_ENTRY void butterfliesImpl(unsigned int logsize,
   const unsigned int maxSpread = size >> 1;
   constexpr unsigned int kStackTwCap = 512;
   uint32_t stackTw[kStackTwCap];
-  boost::scoped_array<uint32_t> heapTw;
   uint32_t* __restrict__ tw = stackTw;
   if (maxSpread > kStackTwCap) {
-    heapTw.reset(new uint32_t[maxSpread]);
-    tw = heapTw.get();
+    thread_local std::vector<uint32_t> tlsTw;
+    if (tlsTw.size() < maxSpread) {
+      tlsTw.resize(maxSpread);
+    }
+    tw = tlsTw.data();
   }
 
   for (unsigned int l = 3, spread = 8; l < logsize; ++l, spread <<= 1) {
@@ -577,6 +580,58 @@ inline void butterfliesAvx2(unsigned int logsize,
     detail::butterfliesImpl<true>(logsize, rootsMont, data, m, m_inv, oneMont);
   } else {
     detail::butterfliesImpl<false>(logsize, rootsMont, data, m, m_inv, oneMont);
+  }
+}
+
+// Builds canonical [0, m) Montgomery twiddle powers tw[0..spread-1] where
+// tw[j] = (wStep^j) * R mod m, using 8-wide AVX2 vector scaling.
+// Caller must ensure spread >= 8 is a multiple of 8 and isOddMod31(m).
+NTRP_AVX2_ENTRY void buildTwiddlesAvx2(uint32_t* __restrict__ tw,
+                                       unsigned int spread, uint32_t wStep,
+                                       uint32_t oneMont, uint32_t m,
+                                       uint32_t m_inv) {
+  const uint32_t neg_m_inv = static_cast<uint32_t>(0) - m_inv;
+  const __m256i vp = _mm256_set1_epi32(static_cast<int>(m));
+  const __m256i v_neg_minv = _mm256_set1_epi32(static_cast<int>(neg_m_inv));
+  tw[0] = oneMont;
+  for (unsigned int j = 1; j < 8; ++j) {
+    tw[j] = detail::montMulScalar31(tw[j - 1], wStep, m, neg_m_inv);
+  }
+  if (spread > 8) {
+    const uint32_t wStep8 = detail::montMulScalar31(tw[7], wStep, m, neg_m_inv);
+    const __m256i v_wStep8 = _mm256_set1_epi32(static_cast<int>(wStep8));
+    __m256i cur = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(tw));
+    for (unsigned int j = 8; j < spread; j += 8) {
+      cur = detail::montMulScalar8(cur, v_wStep8, vp, v_neg_minv);
+      _mm256_storeu_si256(reinterpret_cast<__m256i*>(tw + j), cur);
+    }
+  }
+}
+
+// Applies canonical [0, m) 8-wide radix-2 DIT butterflies to a contiguous slice
+// [0, len) of (lo, hi) using precomputed Montgomery twiddles tw[0..len-1].
+// Used by parallel top-stage FFT combine workers. Caller must ensure len is a
+// multiple of 8 and isOddMod31(m).
+NTRP_AVX2_ENTRY void butterflyStageRangeAvx2(uint32_t* __restrict__ lo,
+                                             uint32_t* __restrict__ hi,
+                                             const uint32_t* __restrict__ tw,
+                                             unsigned int len, uint32_t m,
+                                             uint32_t m_inv) {
+  const uint32_t neg_m_inv = static_cast<uint32_t>(0) - m_inv;
+  const __m256i vp = _mm256_set1_epi32(static_cast<int>(m));
+  const __m256i v_neg_minv = _mm256_set1_epi32(static_cast<int>(neg_m_inv));
+  for (unsigned int j = 0; j < len; j += 8) {
+    const __m256i vu =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(lo + j));
+    const __m256i vv =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(hi + j));
+    const __m256i vw =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(tw + j));
+    const __m256i vt = detail::montMul8(vv, vw, vp, v_neg_minv);
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(lo + j),
+                        detail::add8(vu, vt, vp));
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(hi + j),
+                        detail::sub8(vu, vt, vp));
   }
 }
 

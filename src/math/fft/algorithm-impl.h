@@ -12,8 +12,12 @@
 #include "math/Base.h"
 #include "math/util/modular-x86.h"
 #include "util/SmartAssert.h"
+#include "util/ThreadPool.h"
 
+#include <algorithm>
+#include <atomic>
 #include <boost/scoped_array.hpp>
+#include <vector>
 
 namespace math::fft {
 
@@ -93,11 +97,13 @@ void butterfliesGoldilocks(unsigned int logsize,
   const unsigned int maxSpread = size >> 1;
   constexpr unsigned int kStackTwCap = 512;
   uint64_t stackTw[kStackTwCap];
-  boost::scoped_array<uint64_t> heapTw;
   uint64_t* __restrict__ tw = stackTw;
   if (maxSpread > kStackTwCap) {
-    heapTw.reset(new uint64_t[maxSpread]);
-    tw = heapTw.get();
+    thread_local std::vector<uint64_t> tlsTw;
+    if (tlsTw.size() < maxSpread) {
+      tlsTw.resize(maxSpread);
+    }
+    tw = tlsTw.data();
   }
 
   for (unsigned int l = 2, spread = 4; l < logsize; ++l, spread <<= 1) {
@@ -197,11 +203,13 @@ void butterfliesMont(unsigned int logsize,
   const unsigned int maxSpread = size >> 1;
   constexpr unsigned int kStackTwCap = 512;
   U stackTw[kStackTwCap];
-  boost::scoped_array<U> heapTw;
   U* __restrict__ tw = stackTw;
   if (maxSpread > kStackTwCap) {
-    heapTw.reset(new U[maxSpread]);
-    tw = heapTw.get();
+    thread_local std::vector<U> tlsTw;
+    if (tlsTw.size() < maxSpread) {
+      tlsTw.resize(maxSpread);
+    }
+    tw = tlsTw.data();
   }
 
   for (unsigned int l = 2, spread = 4; l < logsize; ++l, spread <<= 1) {
@@ -230,6 +238,244 @@ void butterfliesMont(unsigned int logsize,
         hi[j].setRawVal(math::subNorm(u, t, m));
       }
     }
+  }
+}
+
+// Minimum FFT log-size (limit = 2^logdeg) for parallelizing a single
+// polyProduct across pool threads. 32-bit AVX2 FFTs are much faster per core
+// than 64-bit/CRT FFTs, so use a higher threshold for 32-bit fields.
+template <typename F>
+constexpr unsigned int parFftMinLogDeg() {
+  return (sizeof(F) == 4) ? 15u : 13u;
+}
+
+// Chooses logP >= 1 (P = 2^logP independent sub-FFTs of size 2^(logdeg - logP))
+// so that P >= numThreads when possible while keeping each sub-FFT >= 64
+// elements (subLog >= 6) for AVX2 and cache-line alignment.
+inline unsigned int chooseParLogP(unsigned int logdeg,
+                                  unsigned int numThreads) {
+  unsigned int logP = 1u;
+  while ((1u << logP) < numThreads && (logdeg - logP) > 6u) {
+    ++logP;
+  }
+  return logP;
+}
+
+// Computes the power-of-2 number of j-chunks per butterfly block at stage l so
+// total parallel tasks >= numThreads while each j-chunk stays >= 64 elements
+// (multiple of 8 for AVX2 and 16 for 64-byte cache lines).
+inline unsigned int computeStageChunksPerBlock(unsigned int numArrays,
+                                               unsigned int numBlocks,
+                                               unsigned int spread,
+                                               unsigned int numThreads) {
+  unsigned int chunksPerBlock = 1u;
+  while (numArrays * numBlocks * chunksPerBlock < numThreads &&
+         (spread / chunksPerBlock) >= 128u) {
+    chunksPerBlock <<= 1;
+  }
+  return chunksPerBlock;
+}
+
+#ifdef __LP64__
+// Runs the final logP DIT butterfly stages [subLog, logdeg) across 1 or 2
+// Goldilocks arrays in parallel (used by parallel polyProduct).
+template <typename F>
+void combineTopStagesGoldilocks(unsigned int logdeg, unsigned int subLog,
+                                const F* __restrict__ roots, F* arr0, F* arr1,
+                                util::ThreadPool* pool) {
+  const unsigned int limit = 1u << logdeg;
+  const unsigned int numArrays = (arr1 != nullptr) ? 2u : 1u;
+  F* arrs[2] = {arr0, arr1};
+
+  thread_local std::vector<uint64_t> tlsTw;
+  if (tlsTw.size() < (limit >> 1)) {
+    tlsTw.resize(limit >> 1);
+  }
+  uint64_t* __restrict__ tw = tlsTw.data();
+
+  for (unsigned int l = subLog; l < logdeg; ++l) {
+    const unsigned int spread = 1u << l;
+    const unsigned int step = spread << 1;
+    const unsigned int numBlocks = limit >> (l + 1u);
+
+    const uint64_t wStep = roots[l].rawVal();
+    tw[0] = UINT64_C(1);
+    tw[1] = wStep;
+    for (unsigned int j = 2; j < spread; ++j) {
+      tw[j] = math::GoldilocksMod::mul(tw[j - 1], wStep);
+    }
+
+    const unsigned int chunksPerBlock =
+        computeStageChunksPerBlock(numArrays, numBlocks, spread, pool->size());
+    const unsigned int jChunk = spread / chunksPerBlock;
+    const unsigned int tasksPerArr = numBlocks * chunksPerBlock;
+    const unsigned int totalTasks = numArrays * tasksPerArr;
+
+    pool->parallelFor(0u, totalTasks, [&](unsigned int t) {
+      const unsigned int aIdx = t / tasksPerArr;
+      const unsigned int rem = t % tasksPerArr;
+      const unsigned int blk = rem / chunksPerBlock;
+      const unsigned int jc = rem % chunksPerBlock;
+      const unsigned int jBegin = jc * jChunk;
+      const unsigned int jEnd = jBegin + jChunk;
+
+      F* __restrict__ lo = arrs[aIdx] + blk * step;
+      F* __restrict__ hi = lo + spread;
+      for (unsigned int j = jBegin; j < jEnd; ++j) {
+        const uint64_t u = lo[j].rawVal();
+        const uint64_t prod = math::GoldilocksMod::mul(tw[j], hi[j].rawVal());
+        lo[j].setRawVal(math::GoldilocksMod::add(u, prod));
+        hi[j].setRawVal(math::GoldilocksMod::sub(u, prod));
+      }
+    });
+  }
+}
+#endif  // __LP64__
+
+// Runs the final logP DIT butterfly stages [subLog, logdeg) across 1 or 2
+// Montgomery-kernel arrays in parallel (with 8-wide AVX2 for 31/30-bit primes).
+template <typename F>
+void combineTopStagesMont(unsigned int logdeg, unsigned int subLog,
+                          const typename F::ubase_type* __restrict__ rootsMont,
+                          F* arr0, F* arr1,
+                          const math::MontMod<typename F::ubase_type>& mont,
+                          util::ThreadPool* pool) {
+  using U = typename F::ubase_type;
+  const unsigned int limit = 1u << logdeg;
+  const unsigned int numArrays = (arr1 != nullptr) ? 2u : 1u;
+  F* arrs[2] = {arr0, arr1};
+  const U m = mont.m;
+  const U m_inv = mont.m_inv;
+  const U oneMont = mont.one;
+
+#if NTRP_HAS_AVX2_DISPATCH
+  bool useAvx2 = false;
+  if constexpr (std::is_same_v<U, uint32_t> && sizeof(F) == sizeof(uint32_t)) {
+    useAvx2 = math::avx2::isOddMod31(m) && math::avx2::avx2Supported();
+  }
+#endif
+
+  thread_local std::vector<U> tlsTw;
+  if (tlsTw.size() < (limit >> 1)) {
+    tlsTw.resize(limit >> 1);
+  }
+  U* __restrict__ tw = tlsTw.data();
+
+  for (unsigned int l = subLog; l < logdeg; ++l) {
+    const unsigned int spread = 1u << l;
+    const unsigned int step = spread << 1;
+    const unsigned int numBlocks = limit >> (l + 1u);
+    const U wStep = rootsMont[l];
+
+#if NTRP_HAS_AVX2_DISPATCH
+    if constexpr (std::is_same_v<U, uint32_t> &&
+                  sizeof(F) == sizeof(uint32_t)) {
+      if (useAvx2 && spread >= 8u) {
+        math::avx2::buildTwiddlesAvx2(tw, spread, wStep, oneMont, m, m_inv);
+      } else {
+        tw[0] = oneMont;
+        tw[1] = wStep;
+        for (unsigned int j = 2; j < spread; ++j) {
+          tw[j] = math::MontMod<U>::mul(tw[j - 1], wStep, m, m_inv);
+        }
+      }
+    } else
+#endif
+    {
+      tw[0] = oneMont;
+      tw[1] = wStep;
+      for (unsigned int j = 2; j < spread; ++j) {
+        tw[j] = math::MontMod<U>::mul(tw[j - 1], wStep, m, m_inv);
+      }
+    }
+
+    const unsigned int chunksPerBlock =
+        computeStageChunksPerBlock(numArrays, numBlocks, spread, pool->size());
+    const unsigned int jChunk = spread / chunksPerBlock;
+    const unsigned int tasksPerArr = numBlocks * chunksPerBlock;
+    const unsigned int totalTasks = numArrays * tasksPerArr;
+
+    pool->parallelFor(0u, totalTasks, [&](unsigned int t) {
+      const unsigned int aIdx = t / tasksPerArr;
+      const unsigned int rem = t % tasksPerArr;
+      const unsigned int blk = rem / chunksPerBlock;
+      const unsigned int jc = rem % chunksPerBlock;
+      const unsigned int jBegin = jc * jChunk;
+
+      F* __restrict__ lo = arrs[aIdx] + blk * step + jBegin;
+      F* __restrict__ hi = lo + spread;
+      const U* __restrict__ twSlice = tw + jBegin;
+
+#if NTRP_HAS_AVX2_DISPATCH
+      if constexpr (std::is_same_v<U, uint32_t> &&
+                    sizeof(F) == sizeof(uint32_t)) {
+        if (useAvx2) {
+          math::avx2::butterflyStageRangeAvx2(reinterpret_cast<uint32_t*>(lo),
+                                              reinterpret_cast<uint32_t*>(hi),
+                                              twSlice, jChunk, m, m_inv);
+          return;
+        }
+      }
+#endif
+      for (unsigned int j = 0; j < jChunk; ++j) {
+        const U u = lo[j].rawVal();
+        const U prod = math::MontMod<U>::mul(twSlice[j], hi[j].rawVal(), m, m_inv);
+        lo[j].setRawVal(math::addNorm(u, prod, m));
+        hi[j].setRawVal(math::subNorm(u, prod, m));
+      }
+    });
+  }
+}
+
+// Runs the final logP DIT butterfly stages [subLog, logdeg) across 1 or 2
+// generic field arrays (Field_uint2x, CRT, CRT2) in parallel.
+template <typename F>
+void combineTopStagesGeneric(unsigned int logdeg, unsigned int subLog,
+                             const F* __restrict__ roots, F* arr0, F* arr1,
+                             util::ThreadPool* pool) {
+  const unsigned int limit = 1u << logdeg;
+  const unsigned int numArrays = (arr1 != nullptr) ? 2u : 1u;
+  F* arrs[2] = {arr0, arr1};
+
+  thread_local std::vector<F> tlsTw;
+  if (tlsTw.size() < (limit >> 1)) {
+    tlsTw.resize(limit >> 1);
+  }
+  F* __restrict__ tw = tlsTw.data();
+
+  for (unsigned int l = subLog; l < logdeg; ++l) {
+    const unsigned int spread = 1u << l;
+    const unsigned int step = spread << 1;
+    const unsigned int numBlocks = limit >> (l + 1u);
+
+    tw[0].template setTo<1>();
+    tw[1] = roots[l];
+    for (unsigned int j = 2; j < spread; ++j) {
+      tw[j] = tw[j - 1] * roots[l];
+    }
+
+    const unsigned int chunksPerBlock =
+        computeStageChunksPerBlock(numArrays, numBlocks, spread, pool->size());
+    const unsigned int jChunk = spread / chunksPerBlock;
+    const unsigned int tasksPerArr = numBlocks * chunksPerBlock;
+    const unsigned int totalTasks = numArrays * tasksPerArr;
+
+    pool->parallelFor(0u, totalTasks, [&](unsigned int t) {
+      const unsigned int aIdx = t / tasksPerArr;
+      const unsigned int rem = t % tasksPerArr;
+      const unsigned int blk = rem / chunksPerBlock;
+      const unsigned int jc = rem % chunksPerBlock;
+      const unsigned int jBegin = jc * jChunk;
+
+      F* __restrict__ lo = arrs[aIdx] + blk * step + jBegin;
+      F* __restrict__ hi = lo + spread;
+      const F* __restrict__ twSlice = tw + jBegin;
+      for (unsigned int j = 0; j < jChunk; ++j) {
+        const F prod = twSlice[j] * hi[j];
+        hi[j] = lo[j] - prod;
+        lo[j] += prod;
+      }
+    });
   }
 }
 
@@ -384,7 +630,8 @@ void inverse(unsigned int logsize, const F* points, F* result) {
 }
 /******************************************************************************/
 template <typename F>
-void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
+void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod,
+                 util::ThreadPool* pool) {
   if (nCoeffs < 1) {
     return;
   }
@@ -396,11 +643,20 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
   const unsigned int logdeg = 1 + math::intlog(nCoeffs);
   const unsigned int limit = static_cast<unsigned int>(1) << logdeg;
 
-  // Do single memory allocation, and ensure automatic deallocation
-  boost::scoped_array<F> buffer(new F[(limit << 1) + limit]);  // 3 times
-  F* __restrict__ coeffs = buffer.get();
+  // Reuse thread-local scratch buffer to avoid per-call malloc/mmap contention
+  // and kernel TLB shootdowns across parallel worker threads.
+  thread_local std::vector<F> tlsBuf;
+  const size_t need = static_cast<size_t>(limit) * 3u;
+  if (tlsBuf.size() < need) {
+    tlsBuf.resize(need);
+  }
+  F* __restrict__ coeffs = tlsBuf.data();
   F* __restrict__ leftFT = coeffs + limit;
   F* __restrict__ rightFT = leftFT + limit;
+
+  const bool useParallel =
+      pool != nullptr && pool->size() > 1u && !util::ThreadPool::inWorker() &&
+      logdeg >= detail::parFftMinLogDeg<F>();
 
 #ifdef __LP64__
   // Specialized Goldilocks convolution path: 1-multiply butterflies, pointwise
@@ -414,6 +670,70 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
     }
     const F* roots = F::getPrimRoots();
     const F* invRoots = F::getPrimRootInvs();
+    const uint64_t invSize = math::GoldilocksMod::invPow2(logdeg);
+
+    if (useParallel) {
+      const unsigned int logP = detail::chooseParLogP(logdeg, pool->size());
+      const unsigned int P = 1u << logP;
+      const unsigned int subLog = logdeg - logP;
+      const unsigned int subN = 1u << subLog;
+
+      // Forward bit-reversal + local sub-FFTs for both leftFT and rightFT.
+      pool->parallelFor(0u, 2u * P, [&](unsigned int t) {
+        const bool isRight = (t >= P);
+        const unsigned int blk = isRight ? (t - P) : t;
+        const F* __restrict__ src = isRight ? right : left;
+        F* __restrict__ dst = (isRight ? rightFT : leftFT) + blk * subN;
+        const unsigned int* __restrict__ pSlice = p + blk * subN;
+        for (unsigned int j = 0; j < subN; ++j) {
+          const unsigned int idx = pSlice[j];
+          dst[j].setRawVal((idx < nCoeffs) ? src[idx].rawVal() : UINT64_C(0));
+        }
+        detail::butterfliesGoldilocks<F>(subLog, roots, dst);
+      });
+
+      // Top logP forward butterfly stages for both leftFT and rightFT together.
+      detail::combineTopStagesGoldilocks<F>(logdeg, subLog, roots, leftFT,
+                                            rightFT, pool);
+
+      // Parallel pointwise multiply.
+      pool->parallelFor(0u, P, [&](unsigned int blk) {
+        const unsigned int base = blk * subN;
+        for (unsigned int j = 0; j < subN; ++j) {
+          leftFT[base + j].setRawVal(math::GoldilocksMod::mul(
+              leftFT[base + j].rawVal(), rightFT[base + j].rawVal()));
+        }
+      });
+
+      // Inverse bit-reversal + local sub-FFTs.
+      pool->parallelFor(0u, P, [&](unsigned int blk) {
+        const unsigned int base = blk * subN;
+        F* __restrict__ dst = coeffs + base;
+        const unsigned int* __restrict__ pSlice = p + base;
+        for (unsigned int j = 0; j < subN; ++j) {
+          dst[j] = leftFT[pSlice[j]];
+        }
+        detail::butterfliesGoldilocks<F>(subLog, invRoots, dst);
+      });
+
+      // Top logP inverse butterfly stages.
+      detail::combineTopStagesGoldilocks<F>(logdeg, subLog, invRoots, coeffs,
+                                            nullptr, pool);
+
+      // Parallel final scaling into prod[0..nCoeffs-1].
+      const unsigned int active = pool->size();
+      const unsigned int rawChunk = (nCoeffs + active - 1u) / active;
+      const unsigned int chunk = ((rawChunk + 7u) / 8u) * 8u;
+      pool->parallelRun(active, [&](unsigned int w) {
+        const unsigned int begin = w * chunk;
+        const unsigned int end = std::min(begin + chunk, nCoeffs);
+        for (unsigned int i = begin; i < end; ++i) {
+          prod[i].setRawVal(
+              math::GoldilocksMod::mul(coeffs[i].rawVal(), invSize));
+        }
+      });
+      return;
+    }
 
     for (unsigned int i = 0; i < limit; ++i) {
       const unsigned int idx = p[i];
@@ -437,7 +757,6 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
     }
     detail::butterfliesGoldilocks<F>(logdeg, invRoots, coeffs);
 
-    const uint64_t invSize = math::GoldilocksMod::invPow2(logdeg);
     for (unsigned int i = 0; i < nCoeffs; ++i) {
       prod[i].setRawVal(math::GoldilocksMod::mul(coeffs[i].rawVal(), invSize));
     }
@@ -461,6 +780,109 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
         ownedPerm.reset(bitrevPerm(logdeg));
         p = ownedPerm.get();
       }
+      const U m = mont.m;
+      const U m_inv = mont.m_inv;
+      const U invSizeR2 = mont.toMont(detail::invPow2Mont<F>(logdeg, mont));
+#if NTRP_HAS_AVX2_DISPATCH
+      bool useAvx2 = false;
+      if constexpr (std::is_same_v<U, uint32_t> &&
+                    sizeof(F) == sizeof(uint32_t)) {
+        useAvx2 = math::avx2::isOddMod31(m) && math::avx2::avx2Supported();
+      }
+#endif
+
+      if (useParallel) {
+        const unsigned int logP = detail::chooseParLogP(logdeg, pool->size());
+        const unsigned int P = 1u << logP;
+        const unsigned int subLog = logdeg - logP;
+        const unsigned int subN = 1u << subLog;
+
+        // Forward bit-reversal + local sub-FFTs for both leftFT and rightFT.
+        pool->parallelFor(0u, 2u * P, [&](unsigned int t) {
+          const bool isRight = (t >= P);
+          const unsigned int blk = isRight ? (t - P) : t;
+          const F* __restrict__ src = isRight ? right : left;
+          F* __restrict__ dst = (isRight ? rightFT : leftFT) + blk * subN;
+          const unsigned int* __restrict__ pSlice = p + blk * subN;
+          for (unsigned int j = 0; j < subN; ++j) {
+            const unsigned int idx = pSlice[j];
+            dst[j].setRawVal((idx < nCoeffs) ? src[idx].rawVal() : U(0));
+          }
+          detail::butterfliesMont<F>(subLog, rootsMont, dst, mont);
+        });
+
+        // Top logP forward butterfly stages for both leftFT and rightFT.
+        detail::combineTopStagesMont<F>(logdeg, subLog, rootsMont, leftFT,
+                                        rightFT, mont, pool);
+
+        // Parallel pointwise Montgomery multiply.
+        pool->parallelFor(0u, P, [&](unsigned int blk) {
+          const unsigned int base = blk * subN;
+#if NTRP_HAS_AVX2_DISPATCH
+          if constexpr (std::is_same_v<U, uint32_t> &&
+                        sizeof(F) == sizeof(uint32_t)) {
+            if (useAvx2) {
+              math::avx2::montMulInPlaceAvx2(
+                  reinterpret_cast<uint32_t*>(leftFT + base),
+                  reinterpret_cast<const uint32_t*>(rightFT + base), subN, m,
+                  m_inv);
+              return;
+            }
+          }
+#endif
+          for (unsigned int j = 0; j < subN; ++j) {
+            leftFT[base + j].setRawVal(math::MontMod<U>::mul(
+                leftFT[base + j].rawVal(), rightFT[base + j].rawVal(), m,
+                m_inv));
+          }
+        });
+
+        // Inverse bit-reversal + local sub-FFTs.
+        pool->parallelFor(0u, P, [&](unsigned int blk) {
+          const unsigned int base = blk * subN;
+          F* __restrict__ dst = coeffs + base;
+          const unsigned int* __restrict__ pSlice = p + base;
+          for (unsigned int j = 0; j < subN; ++j) {
+            dst[j] = leftFT[pSlice[j]];
+          }
+          detail::butterfliesMont<F>(subLog, invRootsMont, dst, mont);
+        });
+
+        // Top logP inverse butterfly stages.
+        detail::combineTopStagesMont<F>(logdeg, subLog, invRootsMont, coeffs,
+                                        nullptr, mont, pool);
+
+        // Parallel final scaling into prod[0..nCoeffs-1].
+        const unsigned int align = (sizeof(U) == 4) ? 16u : 8u;
+        const unsigned int active =
+            std::min(pool->size(), (nCoeffs + align - 1u) / align);
+        const unsigned int rawChunk = (nCoeffs + active - 1u) / active;
+        const unsigned int chunk = ((rawChunk + align - 1u) / align) * align;
+        pool->parallelRun(active, [&](unsigned int w) {
+          const unsigned int begin = w * chunk;
+          if (begin >= nCoeffs) {
+            return;
+          }
+          const unsigned int len = std::min(chunk, nCoeffs - begin);
+#if NTRP_HAS_AVX2_DISPATCH
+          if constexpr (std::is_same_v<U, uint32_t> &&
+                        sizeof(F) == sizeof(uint32_t)) {
+            if (useAvx2 && len >= 8u) {
+              math::avx2::mulScalarAvx2(
+                  reinterpret_cast<uint32_t*>(prod + begin),
+                  reinterpret_cast<const uint32_t*>(coeffs + begin), invSizeR2,
+                  len, m, m_inv);
+              return;
+            }
+          }
+#endif
+          for (unsigned int i = begin; i < begin + len; ++i) {
+            prod[i].setRawVal(
+                math::MontMod<U>::mul(coeffs[i].rawVal(), invSizeR2, m, m_inv));
+          }
+        });
+        return;
+      }
 
       // Fuse zero-padding and bit-reversal directly into leftFT, then forward FFT.
       for (unsigned int i = 0; i < limit; ++i) {
@@ -477,13 +899,10 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
       detail::butterfliesMont<F>(logdeg, rootsMont, rightFT, mont);
 
       // Pointwise Montgomery multiply: leftFT[i] * rightFT[i] * R^{-1} mod m.
-      const U m = mont.m;
-      const U m_inv = mont.m_inv;
 #if NTRP_HAS_AVX2_DISPATCH
       if constexpr (std::is_same_v<U, uint32_t> &&
                     sizeof(F) == sizeof(uint32_t)) {
-        if (limit >= 8 && math::avx2::isOddMod31(m) &&
-            math::avx2::avx2Supported()) {
+        if (limit >= 8 && useAvx2) {
           math::avx2::montMulInPlaceAvx2(reinterpret_cast<uint32_t*>(leftFT),
                                          reinterpret_cast<const uint32_t*>(rightFT),
                                          limit, m, m_inv);
@@ -511,12 +930,10 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
 
       // Scale only the needed nCoeffs outputs by (2^{-logdeg} * R^2 mod m):
       // montMul(raw * R^{-1}, 2^{-logdeg} * R^2) == raw * 2^{-logdeg} (standard).
-      const U invSizeR2 = mont.toMont(detail::invPow2Mont<F>(logdeg, mont));
 #if NTRP_HAS_AVX2_DISPATCH
       if constexpr (std::is_same_v<U, uint32_t> &&
                     sizeof(F) == sizeof(uint32_t)) {
-        if (nCoeffs >= 8 && math::avx2::isOddMod31(m) &&
-            math::avx2::avx2Supported()) {
+        if (nCoeffs >= 8 && useAvx2) {
           math::avx2::mulScalarAvx2(reinterpret_cast<uint32_t*>(prod),
                                     reinterpret_cast<const uint32_t*>(coeffs),
                                     invSizeR2, nCoeffs, m, m_inv);
@@ -530,6 +947,76 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
       }
       return;
     }
+  }
+
+  // Generic path (Field_uint2x, CRT, CRT2).
+  if (useParallel) {
+    boost::scoped_array<unsigned int> ownedPerm;
+    const unsigned int* __restrict__ p = cachedBitrevPerm(logdeg);
+    if (p == nullptr) {
+      ownedPerm.reset(bitrevPerm(logdeg));
+      p = ownedPerm.get();
+    }
+    const F* roots = F::getPrimRoots();
+    const F* invRoots = F::getPrimRootInvs();
+    const unsigned int logP = detail::chooseParLogP(logdeg, pool->size());
+    const unsigned int P = 1u << logP;
+    const unsigned int subLog = logdeg - logP;
+    const unsigned int subN = 1u << subLog;
+
+    pool->parallelFor(0u, 2u * P, [&](unsigned int t) {
+      const bool isRight = (t >= P);
+      const unsigned int blk = isRight ? (t - P) : t;
+      const F* __restrict__ src = isRight ? right : left;
+      F* __restrict__ dst = (isRight ? rightFT : leftFT) + blk * subN;
+      const unsigned int* __restrict__ pSlice = p + blk * subN;
+      for (unsigned int j = 0; j < subN; ++j) {
+        const unsigned int idx = pSlice[j];
+        if (idx < nCoeffs) {
+          dst[j] = src[idx];
+        } else {
+          dst[j].template setTo<0>();
+        }
+      }
+      butterflies<F>(subLog, roots, dst);
+    });
+
+    detail::combineTopStagesGeneric<F>(logdeg, subLog, roots, leftFT, rightFT,
+                                       pool);
+
+    pool->parallelFor(0u, P, [&](unsigned int blk) {
+      const unsigned int base = blk * subN;
+      math::BulkOps<F>::mulInPlace(leftFT + base, rightFT + base, subN);
+    });
+
+    pool->parallelFor(0u, P, [&](unsigned int blk) {
+      const unsigned int base = blk * subN;
+      F* __restrict__ dst = coeffs + base;
+      const unsigned int* __restrict__ pSlice = p + base;
+      for (unsigned int j = 0; j < subN; ++j) {
+        dst[j] = leftFT[pSlice[j]];
+      }
+      butterflies<F>(subLog, invRoots, dst);
+    });
+
+    detail::combineTopStagesGeneric<F>(logdeg, subLog, invRoots, coeffs,
+                                       nullptr, pool);
+
+    F fSize(limit);
+    ASSERT0(fSize.hasInverse())
+        .msg("Does not have inverse in math::fft::polyProduct");
+    const F invsize = fSize.getInverse();
+    const unsigned int active = pool->size();
+    const unsigned int rawChunk = (nCoeffs + active - 1u) / active;
+    const unsigned int chunk = ((rawChunk + 7u) / 8u) * 8u;
+    pool->parallelRun(active, [&](unsigned int w) {
+      const unsigned int begin = w * chunk;
+      const unsigned int end = std::min(begin + chunk, nCoeffs);
+      for (unsigned int i = begin; i < end; ++i) {
+        prod[i] = coeffs[i] * invsize;
+      }
+    });
+    return;
   }
 
   unsigned int i;
@@ -555,23 +1042,18 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod) {
 /******************************************************************************/
 template <typename F>
 void rootsToPolyStage(unsigned int nRoots, unsigned int maxdeg, const F* in,
-                      F* out) {
-  unsigned int i;
-  unsigned int j;
-  // unsigned int logdeg = math::intlog(maxdeg);
-
+                      F* out, util::ThreadPool* pool) {
   const unsigned int maxdeg2 = maxdeg << 1;
-  F* left = new F[maxdeg2];
-  F* right = new F[maxdeg2];
-  F* prod = new F[maxdeg2];
+  const unsigned int numBlocks = (nRoots + maxdeg2 - 1u) / maxdeg2;
 
-  for (i = 0; i < nRoots; i += maxdeg2) {
+  auto runBlock = [&](unsigned int i, F* left, F* right, F* prod,
+                      util::ThreadPool* innerPool) {
     if (i + maxdeg >= nRoots) {  // Just copy remaining
-      for (j = i; j < nRoots; j++) {
+      for (unsigned int j = i; j < nRoots; j++) {
         out[j] = in[j];
       }
     } else {
-      for (j = 0; j < maxdeg; j++) {
+      for (unsigned int j = 0; j < maxdeg; j++) {
         left[j] = in[i + j];
         if (i + maxdeg + j < nRoots) {
           right[j] = in[i + maxdeg + j];
@@ -582,33 +1064,64 @@ void rootsToPolyStage(unsigned int nRoots, unsigned int maxdeg, const F* in,
             right[j].template setTo<1>();
           }
         }
-        // right[j] = (i+maxdeg+j < nRoots)?
-        //     in[i+maxdeg+j]: F((i+maxdeg+j > nRoots)? 0: 1);
         left[maxdeg + j].template setTo<0>();
         right[maxdeg + j].template setTo<0>();
       }
       // (sum(left[i]*x^i) + x^maxdeg) * (sum(right[i]*x^i) + x^maxdeg)
-      //  == x^2*maxdeg +	x^maxdeg * (sum((left[i] + right[i])*x^i)
+      //  == x^2*maxdeg + x^maxdeg * (sum((left[i] + right[i])*x^i)
       // + sum(left[i]*x^i) * sum(right[i]*x^i)
+      polyProduct<F>(maxdeg2, left, right, prod, innerPool);
 
-      polyProduct<F>(maxdeg2, left, right, prod);
-
-      for (j = 0; (i + j < nRoots) && (j < maxdeg2); j++) {
+      for (unsigned int j = 0; (i + j < nRoots) && (j < maxdeg2); j++) {
         out[i + j] = prod[j];
       }
       if (i + maxdeg < nRoots) {
         const unsigned int rightLen =
-            ((nRoots - (i + maxdeg)) < maxdeg) ? (nRoots - (i + maxdeg)) : maxdeg;
+            ((nRoots - (i + maxdeg)) < maxdeg) ? (nRoots - (i + maxdeg))
+                                               : maxdeg;
         math::BulkOps<F>::addInPlace(out + i + maxdeg, right, rightLen);
       }
       if (i + maxdeg2 <= nRoots) {
         math::BulkOps<F>::addInPlace(out + i + maxdeg, left, maxdeg);
       }
     }
+  };
+
+  const bool canParallel =
+      pool != nullptr && pool->size() > 1u && !util::ThreadPool::inWorker();
+
+  // Parallel across independent blocks when there are >= 2 blocks (unless there
+  // are only 2 giant blocks where inner parallel FFT uses more cores).
+  const unsigned int innerFftMinDeg2 = (sizeof(F) == 4) ? 8192u : 2048u;
+  if (canParallel && numBlocks >= 2u &&
+      !(numBlocks == 2u && maxdeg2 >= innerFftMinDeg2 && pool->size() >= 4u)) {
+    std::atomic<unsigned int> nextBlock(0u);
+    const unsigned int active = std::min(pool->size(), numBlocks);
+    pool->parallelRun(active, [&](unsigned int) {
+      boost::scoped_array<F> scratch(new F[maxdeg2 * 3u]);
+      F* left = scratch.get();
+      F* right = left + maxdeg2;
+      F* prod = right + maxdeg2;
+      for (;;) {
+        const unsigned int blk =
+            nextBlock.fetch_add(1u, std::memory_order_relaxed);
+        if (blk >= numBlocks) {
+          break;
+        }
+        runBlock(blk * maxdeg2, left, right, prod, nullptr);
+      }
+    });
+    return;
   }
-  delete[] left;
-  delete[] right;
-  delete[] prod;
+
+  boost::scoped_array<F> scratch(new F[maxdeg2 * 3u]);
+  F* left = scratch.get();
+  F* right = left + maxdeg2;
+  F* prod = right + maxdeg2;
+  util::ThreadPool* innerPool = canParallel ? pool : nullptr;
+  for (unsigned int i = 0; i < nRoots; i += maxdeg2) {
+    runBlock(i, left, right, prod, innerPool);
+  }
 }
 
 //*****************************************************************************
@@ -634,8 +1147,13 @@ void rootsToPoly(unsigned int nRoots, const F* roots, F* coeffs) {
 //*****************************************************************************
 
 template <typename F>
-void polyInvert(unsigned int nCoeffs, const F* poly, F* result) {
-  F* prod = new F[nCoeffs];
+void polyInvert(unsigned int nCoeffs, const F* poly, F* result,
+                util::ThreadPool* pool) {
+  thread_local std::vector<F> tlsProd;
+  if (tlsProd.size() < nCoeffs) {
+    tlsProd.resize(nCoeffs);
+  }
+  F* prod = tlsProd.data();
   ASSERT1(poly[0].hasInverse())
       .msg(
           "Passed in polynomial has no invertible constant term, "
@@ -655,34 +1173,40 @@ void polyInvert(unsigned int nCoeffs, const F* poly, F* result) {
       newDeg++;
     }
 
-    polyProduct<F>(newDeg, poly, result, prod);  // prod % x^oldDeg == 1
+    polyProduct<F>(newDeg, poly, result, prod, pool);  // prod % x^oldDeg == 1
 
     for (unsigned int j = oldDeg; j < newDeg; j++) {
       prod[j] = -prod[j];
     }
 
-    polyProduct<F>(newDeg - oldDeg, prod + oldDeg, result, result + oldDeg);
+    polyProduct<F>(newDeg - oldDeg, prod + oldDeg, result, result + oldDeg,
+                   pool);
     // inverse += x^oldDeg * inverse * (prod / x^oldDeg)
   }
-
-  delete[] prod;
 }
 
 //*****************************************************************************
 
 template <typename F>
 void polyDivMod(unsigned int aNTerms, const F* a, unsigned int bNTerms,
-                const F* b, F* remquo) {
+                const F* b, F* remquo, util::ThreadPool* pool) {
   unsigned int i;
   for (i = 0; (i < aNTerms) && (i < bNTerms - 1); i++) {
     remquo[i] = a[i];
   }
   if (aNTerms < bNTerms) return;
 
-  // Invert reverse of divisor
+  // Invert reverse of divisor using reusable thread-local scratch buffers.
   unsigned int qNTerms = aNTerms - bNTerms + 1;
-  F* tmp = new F[aNTerms];  // (temporary of max needed size)// qNTerms];
-  F* bRevInverse = new F[qNTerms];
+  thread_local std::vector<F> tlsScratch;
+  const size_t need = static_cast<size_t>(aNTerms) * 2u + qNTerms;
+  if (tlsScratch.size() < need) {
+    tlsScratch.resize(need);
+  }
+  F* tmp = tlsScratch.data();
+  F* prod = tmp + aNTerms;
+  F* bRevInverse = prod + aNTerms;
+
   for (i = 0; (i < qNTerms) && (i < bNTerms); i++) {
     tmp[i] = b[bNTerms - 1 - i];  // reverse b
   }
@@ -690,24 +1214,20 @@ void polyDivMod(unsigned int aNTerms, const F* a, unsigned int bNTerms,
     tmp[i].template setTo<0>();
   }
 
-  polyInvert<F>(qNTerms, tmp, bRevInverse);  // compute inverse of rev b
+  polyInvert<F>(qNTerms, tmp, bRevInverse, pool);  // compute inverse of rev b
 
   // Calculate quotient
   for (i = 0; i < qNTerms; i++) {
     tmp[i] = a[aNTerms - 1 - i];
   }  // rev a
 
-  polyProduct<F>(qNTerms, tmp, bRevInverse, tmp);
+  polyProduct<F>(qNTerms, tmp, bRevInverse, tmp, pool);
 
   for (i = 0; i < qNTerms; i++) {
     remquo[bNTerms - 1 + i] = tmp[qNTerms - 1 - i];
   }
 
-  // delete[] tmp;
-  delete[] bRevInverse;
-
   // Calculate remainder via r = a - b*q
-  // F* rTemp = new F[aNTerms]; // rCoeffs <= lCoeffs
   // tmp <- b
   for (i = 0; i < bNTerms; ++i) {
     tmp[i] = b[i];
@@ -717,7 +1237,6 @@ void polyDivMod(unsigned int aNTerms, const F* a, unsigned int bNTerms,
   }
 
   // prod <- q
-  F* prod = new F[aNTerms];  // qCoeffs == lCoeffs - rCoeffs+1
   for (i = 0; i < qNTerms; i++) {
     prod[i] = remquo[bNTerms - 1 + i];
   }
@@ -725,14 +1244,11 @@ void polyDivMod(unsigned int aNTerms, const F* a, unsigned int bNTerms,
     prod[i].template setTo<0>();
   }
 
-  polyProduct<F>(aNTerms, prod, tmp, prod);  // get b*q
+  polyProduct<F>(aNTerms, prod, tmp, prod, pool);  // get b*q
 
   if (bNTerms > 1) {
     math::BulkOps<F>::subInPlace(remquo, prod, bNTerms - 1);
   }
-
-  delete[] tmp;
-  delete[] prod;
 }
 
 }  // namespace math::fft

@@ -2,6 +2,7 @@
 #define NTRP_MATH_RANDOM_H
 
 #include <boost/random.hpp>
+#include <mutex>
 
 #ifdef max
 #undef max
@@ -11,6 +12,11 @@ namespace math {
 
 template <typename UIntType>
 class random {
+  static std::mutex& getMutex() {
+    static std::mutex mtx;
+    return mtx;
+  }
+
   static boost::mt19937& getRgen() {
     static boost::mt19937 rng;
     return rng;
@@ -30,12 +36,17 @@ class random {
 
  public:
   static void setSeed(unsigned int seed) {
+    std::lock_guard<std::mutex> lock(getMutex());
     getRgen().seed(static_cast<boost::uint32_t>(seed));
     // random<UIntType>::getGenerator().seed(seed);
   }
 
-  static UIntType get() { return random<UIntType>::getGenerator()(); }
+  static UIntType get() {
+    std::lock_guard<std::mutex> lock(getMutex());
+    return random<UIntType>::getGenerator()();
+  }
   static UIntType get(UIntType minVal, UIntType maxVal) {
+    std::lock_guard<std::mutex> lock(getMutex());
     // static boost::mt19937 rng;
     // typename boost::uniform_int<UIntType> distribution(minVal, maxVal);
     boost::variate_generator<boost::mt19937&, boost::uniform_int<UIntType> >

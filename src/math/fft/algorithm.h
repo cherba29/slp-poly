@@ -10,6 +10,10 @@
 
 #include <cstdlib>
 
+namespace util {
+class ThreadPool;
+}
+
 namespace math {
 
 /**
@@ -56,7 +60,8 @@ void inverse(unsigned int logsize, const F* coeffs, F* result);
  * i.e. fast convolution
  */
 template <typename F>
-void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod);
+void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod,
+                 util::ThreadPool* pool = nullptr);
 
 /**
  * @brief Implementation of stage building subproducts algorithm described in
@@ -68,7 +73,7 @@ void polyProduct(unsigned int nCoeffs, const F* left, const F* right, F* prod);
  */
 template <typename F>
 void rootsToPolyStage(unsigned int nRoots, unsigned int maxdeg, const F* in,
-                      F* out);
+                      F* out, util::ThreadPool* pool = nullptr);
 
 /**
  * Given nRoots roots, interpolates monic polynomial with those roots
@@ -80,7 +85,8 @@ void rootsToPoly(unsigned int nRoots, const F* roots, F* coeffs);
  * Given a polynomial of degree < nCoeffs, returns its inverse % x^nCoeffs
  */
 template <typename F>
-void polyInvert(unsigned int nCoeffs, const F* poly, F* result);
+void polyInvert(unsigned int nCoeffs, const F* poly, F* result,
+                util::ThreadPool* pool = nullptr);
 
 /**
  * Given polynomials left (of degree < lCoeffs) and right (of degree < rCoeffs),
@@ -89,7 +95,7 @@ void polyInvert(unsigned int nCoeffs, const F* poly, F* result);
  */
 template <typename F>
 void polyDivMod(unsigned int lCoeffs, const F* left, unsigned int rCoeffs,
-                const F* right, F* remquo);
+                const F* right, F* remquo, util::ThreadPool* pool = nullptr);
 
 }  // namespace fft
 
