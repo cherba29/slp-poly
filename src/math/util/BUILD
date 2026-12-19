@@ -30,6 +30,7 @@ cc_library(
         "random.h",
     ],
     visibility = [
+        "//src/interp:__pkg__",
         "//src/math/field:__pkg__",
         "//src/run:__pkg__",
     ],
@@ -46,6 +47,7 @@ cc_library(
         "modular-x86.h",
     ],
     visibility = [
+        "//src/interp:__pkg__",
         "//src/math:__pkg__",
         "//src/math/fft:__pkg__",
         "//src/math/field:__pkg__",

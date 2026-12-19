@@ -104,6 +104,20 @@ class Field_uint {
    */
   __forceinline Field_uint& invertableRandom();
 
+  template <typename Rng>
+  __forceinline Field_uint& random(Rng& rng) {
+    val_ = static_cast<ubase_type>(rng()) % MOD;
+    return *this;
+  }
+
+  template <typename Rng>
+  __forceinline Field_uint& invertableRandom(Rng& rng) {
+    do {
+      random(rng);
+    } while (val_ == 0);
+    return *this;
+  }
+
   //### Property checks ########################################################
   /**
    * @brief Returns true if this instance equivalent to given integer.

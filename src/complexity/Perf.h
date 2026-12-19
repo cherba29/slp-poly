@@ -19,18 +19,16 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "complexity/PerfRegistry.h"
 #include "complexity/Tracker.h"
 #include "util/log.h"
 
-#include <boost/function.hpp>
 #include <boost/shared_ptr.hpp>
 #include <chrono>
 
 #define LOG_MODULE ::logging::LogModuleEnum::COMPLEXITY
 
 namespace complexity {
-
-typedef boost::function<long double(long double size)> TestFunction;
 
 /**
  * @brief Performance predictor and gatherer
@@ -54,7 +52,12 @@ class Perf {
       Perf::*bool_type)() const;  // private boolean type as ptr to mem fun
  public:
   /**
-   * @brief Constructor
+   * @brief Constructor bound to an explicit PerfRegistry (preferred).
+   */
+  Perf(PerfRegistry& registry, const std::string& alg, double size, int nTimes);
+
+  /**
+   * @brief Legacy constructor bound to PerfRegistry::defaultRegistry().
    */
   Perf(const std::string& alg, double size, int nTimes);
 
@@ -105,14 +108,7 @@ class Perf {
 
 template <typename EQN>
 int Perf::registerAlg(const std::string& alg) {
-  boost::shared_ptr<TrackWithEqn> trc = Perf::getTracker(alg);
-  if (trc) {
-    return -1;
-  }
-  boost::shared_ptr<TrackWithEqn> tracker(new Tracker<EQN>());
-
-  Perf::registerAlg(alg, tracker);
-  return 0;
+  return PerfRegistry::defaultRegistry().registerAlg<EQN>(alg);
 }
 
 }  // namespace complexity

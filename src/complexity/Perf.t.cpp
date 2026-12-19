@@ -278,4 +278,34 @@ BOOST_AUTO_TEST_CASE(test_equation_prints_achieved_precision) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_perf_registry_isolation) {
+  PerfRegistry regA;
+  PerfRegistry regB;
+
+  BOOST_CHECK_EQUAL(regA.registerAlg<BigOLinearEquation>("alg_x"), 0);
+  BOOST_CHECK_EQUAL(regA.registerAlg<BigOLinearEquation>("alg_x"), -1);
+  BOOST_CHECK_EQUAL(regB.registerAlg<BigOLinearEquation>("alg_x"), 0);
+
+  regA.exercise(
+      "alg_x", [](long double n) -> long double { return 1.0e-6L * n; }, 1.0, 4);
+  regB.exercise(
+      "alg_x", [](long double n) -> long double { return 5.0e-6L * n; }, 1.0, 4);
+
+  const double predA = regA.predicted("alg_x", 1000.0, 1);
+  const double predB = regB.predicted("alg_x", 1000.0, 1);
+  BOOST_CHECK_CLOSE(predA, 1.0e-3, 1.0);
+  BOOST_CHECK_CLOSE(predB, 5.0e-3, 1.0);
+
+  // Neither registry leaks into the process-wide default registry.
+  BOOST_CHECK(Perf::getEquation("alg_x") == nullptr);
+
+  // Scoped Perf bound to regA updates only regA.
+  {
+    Perf scoped(regA, "alg_x", 100.0, 1);
+    BOOST_CHECK(scoped);
+    BOOST_CHECK(std::isfinite(scoped.predicted()));
+  }
+  BOOST_CHECK(Perf::getEquation("alg_x") == nullptr);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -84,6 +84,21 @@ class Field_uint2x {
    */
   __forceinline Field_uint2x& invertableRandom();
 
+  template <typename Rng>
+  __forceinline Field_uint2x& random(Rng& rng) {
+    val1_ = static_cast<ubase_type>(rng()) % MOD1;
+    val2_ = static_cast<ubase_type>(rng()) % MOD2;
+    return *this;
+  }
+
+  template <typename Rng>
+  __forceinline Field_uint2x& invertableRandom(Rng& rng) {
+    do {
+      random(rng);
+    } while (!val1_ || !val2_);
+    return *this;
+  }
+
   //### Property checks ########################################################
   /**
    * @brief Returns true if this instance equivalent to given integer.

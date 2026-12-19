@@ -53,6 +53,28 @@ cc_library(
 )
 
 cc_library(
+    name = "perf_registry",
+    strip_include_prefix = "/src",
+    srcs = [
+        "PerfRegistry.cpp",
+    ],
+    hdrs = [
+        "PerfRegistry.h",
+    ],
+    visibility = [
+        "//src/interp:__pkg__",
+        "//src/run:__pkg__",
+    ],
+    deps = [
+        ":estimator",
+        ":tracker",
+        "//src/util:log",
+        "@boost//:function",
+        "@boost//:smart_ptr",
+    ],
+)
+
+cc_library(
     name = "perf",
     strip_include_prefix = "/src",
     srcs = [
@@ -66,7 +88,7 @@ cc_library(
         "//src/run:__pkg__",
     ],
     deps = [
-        ":estimator",
+        ":perf_registry",
         ":tracker",
         "//src/util:log",
     ],
@@ -100,8 +122,8 @@ cc_library(
         "//src/interp:__pkg__",
     ],
     deps = [
-        ":perf",
-        "//src/util:log",
+        ":perf_registry",
+        "@boost//:smart_ptr",
     ],
 )
 

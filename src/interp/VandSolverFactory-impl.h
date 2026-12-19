@@ -21,13 +21,16 @@ namespace interp {
 
 namespace detail {
 
-int getQuadFFTDiff(long double* diff, long double size, int nSolve);
+int getQuadFFTDiff(const complexity::PerfRegistry& registry, long double* diff,
+                   long double size, int nSolve);
 
 }  // namespace detail
 
 template <class F>
-VandSolverFactory<F>::VandSolverFactory(VandSolveTypeEnum choice)
-    : choice_(choice) {
+VandSolverFactory<F>::VandSolverFactory(
+    VandSolveTypeEnum choice,
+    boost::shared_ptr<complexity::PerfRegistry> perfRegistry)
+    : choice_(choice), perfRegistry_(std::move(perfRegistry)) {
   LTRC_ << "Creating Vandermonde factory for " << choice;
 }
 
@@ -51,17 +54,23 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries, int nSolve,
     case VandSolveTypeEnum::QUAD: {
       LTRC_ << "Building Quad Vandermonde of size: " << size;
       return SolverPtr(new PerfQuadSolver(
-          complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size, entries, pool));
+          perfRegistry_, complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size,
+          entries, pool));
     }
     case VandSolveTypeEnum::FFT: {
       LTRC_ << "Building FFT Vandermonde of size: " << size;
       return SolverPtr(new PerfFFTSolver(
-          complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE, size, entries, pool));
+          perfRegistry_, complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE, size,
+          entries, pool));
     }
     case VandSolveTypeEnum::BEST: {
       LTRC_ << "Building BEST Vandermonde of size: " << size;
+      if (!perfRegistry_) {
+        LWRN_ << "VandSolverFactory(BEST) requires a PerfRegistry";
+        return boost::shared_ptr<math::vandermonde::Solver<F> >();
+      }
       long double diff;
-      if (0 != detail::getQuadFFTDiff(&diff, size, nSolve)) {
+      if (0 != detail::getQuadFFTDiff(*perfRegistry_, &diff, size, nSolve)) {
         return boost::shared_ptr<math::vandermonde::Solver<F> >();
       }
       // diff = quadTotTime - fftTotTime, so diff <= 0 means QUAD is faster
@@ -69,11 +78,13 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries, int nSolve,
       if (diff <= 0) {
         LDBG_ << "Built QUAD Vandermonde";
         return SolverPtr(new PerfQuadSolver(
-            complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size, entries, pool));
+            perfRegistry_, complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE, size,
+            entries, pool));
       } else {
         LDBG_ << "Built FFT Vandermonde";
         return SolverPtr(new PerfFFTSolver(
-            complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE, size, entries, pool));
+            perfRegistry_, complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE, size,
+            entries, pool));
       }
     }
     case VandSolveTypeEnum::UNKNOWN:
@@ -95,9 +106,13 @@ const char* VandSolverFactory<F>::getAlgName(unsigned int size,
       return complexity::AlgEnum::VAL_OF_VAND_FFT_SOLVE;
     }
     case VandSolveTypeEnum::BEST: {
+      if (!perfRegistry_) {
+        LWRN_ << "VandSolverFactory(BEST) requires a PerfRegistry";
+        return nullptr;
+      }
       long double diff;
-      if (0 != detail::getQuadFFTDiff(&diff, size, nSolve)) {
-        return NULL;
+      if (0 != detail::getQuadFFTDiff(*perfRegistry_, &diff, size, nSolve)) {
+        return nullptr;
       }
       // diff = quadTotTime - fftTotTime: choose QUAD when diff <= 0, else FFT.
       if (diff <= 0) {
@@ -109,7 +124,7 @@ const char* VandSolverFactory<F>::getAlgName(unsigned int size,
     default:
       break;
   }
-  return NULL;
+  return nullptr;
 }
 
 }  // namespace interp

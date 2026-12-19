@@ -8,10 +8,11 @@
  */
 
 #include "complexity/AlgEnum.h"
-#include "complexity/Perf.h"
+#include "complexity/PerfRegistry.h"
 #include "eval/UnivEvaluator.h"
 #include "eval/util/InstructionMaxDegree.h"
 #include "math/util/modular-x86.h"
+#include "math/util/random.h"
 #include "math/vandermonde/QuadSolver.h"
 #include "util/SmartAssert.h"
 #include "util/Timer.h"
@@ -22,6 +23,8 @@
 #include <chrono>
 #include <cmath>
 #include <iomanip>
+#include <limits>
+#include <random>
 #include <vector>
 
 #define LOG_MODULE ::logging::LogModuleEnum::INTERPOLATOR
@@ -37,10 +40,11 @@ namespace detail {
  * @param[in] evaluator black box representing polynomial
  * @return false if blackbox mismatches polynomial
  */
-template <typename F, typename E>
+template <typename F, typename E, typename Rng>
 bool validatePolynomial(
     unsigned int verifyCount,
-    boost::shared_ptr<algebra::PartialPolynomial<F> const> ppol, E& evaluator) {
+    boost::shared_ptr<algebra::PartialPolynomial<F> const> ppol, E& evaluator,
+    Rng& rng) {
   int nVars = ppol->getTotalNumberOfVariables();
   std::vector<F> evalPoints(nVars);
   for (unsigned int i = 0; i < verifyCount; ++i) {
@@ -56,7 +60,7 @@ bool validatePolynomial(
     int mNVars = mpol->getNumberOfVariables();
     for (int j = 0; j < mNVars; ++j) {
       int idx = ppol->getVarIdx(j);
-      evalPoints[idx].invertableRandom();
+      evalPoints[idx].invertableRandom(rng);
       LTRC_ << "Random evaluation point " << idx << ". "
             << evaluator.getAnnotation().getDataName(idx) << " = "
             << evalPoints[idx];
@@ -85,8 +89,11 @@ double Interpolator<F>::calibrateParallelSpeedup() {
   // Pick a calibration matrix size targeting ~1.5 ms per QuadSolver solve so
   // the calibration finishes in ~40-60 ms while saturating all cores/SMT units.
   unsigned int sz = 512u;
-  if (const complexity::Equation* eq = complexity::Perf::getEquation(
-          complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE)) {
+  if (const complexity::Equation* eq =
+          perfRegistry_
+              ? perfRegistry_->getEquation(
+                    complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE)
+              : nullptr) {
     const double t256 = eq->evaluateAt(256.0);
     if (std::isfinite(t256) && t256 > 0.0) {
       const double scaled = 256.0 * std::sqrt(0.0015 / t256);
@@ -257,17 +264,20 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
   if (nVars == 1) {                 // Perform univariate interpolation
     std::vector<int> varIdx(1, 0);  // univariate
     LAPP2_ << "Single variable, newton interpolating ...";
+    std::mt19937_64 univRng(math::deriveSeed(randomSeed_, 0u));
     PartialPolynomialPtr univPartialPol(new algebra::PartialPolynomial<F>(
         nVars,              // Total number of variables
         evalPoints.data(),  // Values to which variables have been fixed
         varIdx,             // Variable indices composing this polynomial
         newtonInterpolateUnivariateEvaluator<F>(
             varMaxDegrees[0], evaluator.getAnnotation().getDataName(0),
-            evaluator)));
+            evaluator, univRng)));
 
     LAPP2_ << "Verifying stage " << verifyStage_ << " time(s)...";
+    std::mt19937_64 verifyRng(
+        math::deriveSeed(randomSeed_, UINT64_C(0x100000000)));
     if (!detail::validatePolynomial<F, E>(verifyStage_, univPartialPol,
-                                          evaluator)) {
+                                          evaluator, verifyRng)) {
       throw std::runtime_error(
           "Intermediate polynomial did not match black box");
     }
@@ -294,14 +304,16 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
   (void)F::getPrimRootInvs();
 
   // Interpolate each variable independently as a univariate polynomial.
-  // UnivEvaluator owns its own scratch buffer, so all nVars univariate
-  // interpolations can run concurrently across pool_ while results are logged,
-  // verified, and inserted into polPool in deterministic variable order.
+  // Each task constructs its own UnivEvaluator scratch buffer and per-variable
+  // std::mt19937_64 seeded from (randomSeed_, i), so parallel and sequential
+  // runs evaluate identical points with zero RNG lock contention.
   std::vector<PartialPolynomialPtr> univPols(nVars);
   std::vector<double> univWallSecs(nVars, 0.0);
   if (pool_.size() > 1u && nVars > 1) {
     pool_.parallelFor(0u, static_cast<unsigned int>(nVars), [&](unsigned int i) {
       boost::timer::cpu_timer localTm;
+      std::mt19937_64 localRng(
+          math::deriveSeed(randomSeed_, static_cast<uint64_t>(i)));
       eval::UnivEvaluator<F> ue(evaluator, static_cast<int>(i),
                                 evalPoints.data());
       std::vector<int> varIdx(1, static_cast<int>(i));
@@ -309,18 +321,22 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
           nVars, evalPoints.data(), varIdx,
           newtonInterpolateUnivariateEvaluator<F>(
               varMaxDegrees[i],
-              evaluator.getAnnotation().getDataName(static_cast<int>(i)), ue)));
+              evaluator.getAnnotation().getDataName(static_cast<int>(i)), ue,
+              localRng)));
       univWallSecs[i] = localTm.elapsed().wall / 1.0e9;
     });
   } else {
     for (int i = 0; i < nVars; ++i) {
       tm.start();
+      std::mt19937_64 localRng(
+          math::deriveSeed(randomSeed_, static_cast<uint64_t>(i)));
       eval::UnivEvaluator<F> ue(evaluator, i, evalPoints.data());
       std::vector<int> varIdx(1, i);
       univPols[i].reset(new algebra::PartialPolynomial<F>(
           nVars, evalPoints.data(), varIdx,
           newtonInterpolateUnivariateEvaluator<F>(
-              varMaxDegrees[i], evaluator.getAnnotation().getDataName(i), ue)));
+              varMaxDegrees[i], evaluator.getAnnotation().getDataName(i), ue,
+              localRng)));
       univWallSecs[i] = tm.elapsed().wall / 1.0e9;
     }
   }
@@ -340,8 +356,10 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
            << " time taken: " << univWallSecs[i];
 
     LAPP2_ << "Verifying stage " << verifyStage_ << " time(s)...";
+    std::mt19937_64 verifyRng(math::deriveSeed(
+        randomSeed_, UINT64_C(0x100000000) + static_cast<uint64_t>(i)));
     if (!detail::validatePolynomial<F, E>(verifyStage_, univPartialPol,
-                                          evaluator)) {
+                                          evaluator, verifyRng)) {
       throw std::runtime_error(
           "Intermediate polynomial did not match black box");
     }
@@ -356,6 +374,7 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
   (polPool.size())
       .msg("By now there should have been at least one polynomial in the pool");
 
+  uint64_t mergeStageIdx = 0;
   while (polPool.size() > 1) {  // Pool has more than one polynomial in it.
     LAPP1_ << "The following " << polPool.size()
            << " polynomials are in the pool ...";
@@ -403,7 +422,10 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
     }
 
     LAPP2_ << "Verifying stage " << verifyStage_ << " time(s)...";
-    if (!detail::validatePolynomial<F, E>(verifyStage_, merged, evaluator)) {
+    std::mt19937_64 stageVerifyRng(
+        math::deriveSeed(randomSeed_, UINT64_C(0x200000000) + mergeStageIdx++));
+    if (!detail::validatePolynomial<F, E>(verifyStage_, merged, evaluator,
+                                          stageVerifyRng)) {
       throw std::runtime_error(
           "Intermediate polynomial did not match black box");
     }
@@ -413,7 +435,10 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
   }
   PartialPolynomialPtr pol = *(polPool.begin());
   LAPP2_ << "Verifying final " << verifyFinal_ << " time(s)...";
-  if (!detail::validatePolynomial<F, E>(verifyFinal_, pol, evaluator)) {
+  std::mt19937_64 finalVerifyRng(
+      math::deriveSeed(randomSeed_, UINT64_C(0x300000000)));
+  if (!detail::validatePolynomial<F, E>(verifyFinal_, pol, evaluator,
+                                        finalVerifyRng)) {
     throw std::runtime_error("Final polynomial did not match black box");
   }
   return pol->getPolynomial();
@@ -458,16 +483,23 @@ Interpolator<F>::sparseInterpolateStage(
       (nTermsA > 0) ? static_cast<unsigned int>(nTermsA) : 0u;
   const bool isParallel = pool_.size() > 1u;
 
-  std::string firstAlgName = vf_->getAlgName(nTermsA, nTermsB - 1);
+  auto predictSeq = [&](const std::string& alg, double size, int nTimes) {
+    return perfRegistry_ ? perfRegistry_->predicted(alg, size, nTimes)
+                         : std::numeric_limits<double>::quiet_NaN();
+  };
+  auto lookupEqn = [&](const std::string& alg) -> const complexity::Equation* {
+    return perfRegistry_ ? perfRegistry_->getEquation(alg) : nullptr;
+  };
+
+  const char* firstAlgCStr = vf_->getAlgName(nTermsA, nTermsB - 1);
+  std::string firstAlgName = firstAlgCStr ? firstAlgCStr : "";
   const bool firstIsQuad =
       (firstAlgName == complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
   const std::string firstSetupName =
       firstIsQuad ? complexity::AlgEnum::VAL_OF_VAND_QUAD_SETUP
                   : complexity::AlgEnum::VAL_OF_VAND_FFT_SETUP;
-  const double firstSolveSeq =
-      complexity::Perf::predicted(firstAlgName, nTermsA, nTermsB - 1);
-  const double firstSetupSeq =
-      complexity::Perf::predicted(firstSetupName, nTermsA, 1);
+  const double firstSolveSeq = predictSeq(firstAlgName, nTermsA, nTermsB - 1);
+  const double firstSetupSeq = predictSeq(firstSetupName, nTermsA, 1);
   const double firstSetupPar =
       predictParallelWallTime(firstSetupSeq, 1u, firstIsQuad);
   const double firstSolvePar =
@@ -486,21 +518,20 @@ Interpolator<F>::sparseInterpolateStage(
   } else {
     LAPP1_ << "    predicted time " << firstAlgTime;
   }
-  const complexity::Equation* eqn = complexity::Perf::getEquation(firstAlgName);
+  const complexity::Equation* eqn = lookupEqn(firstAlgName);
   if (eqn) {
     LAPP1_ << "    equation " << *eqn;
   }
 
-  std::string secondAlgName = vf_->getAlgName(nTermsB, nTermsA);
+  const char* secondAlgCStr = vf_->getAlgName(nTermsB, nTermsA);
+  std::string secondAlgName = secondAlgCStr ? secondAlgCStr : "";
   const bool secondIsQuad =
       (secondAlgName == complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
   const std::string secondSetupName =
       secondIsQuad ? complexity::AlgEnum::VAL_OF_VAND_QUAD_SETUP
                    : complexity::AlgEnum::VAL_OF_VAND_FFT_SETUP;
-  const double secondSolveSeq =
-      complexity::Perf::predicted(secondAlgName, nTermsB, nTermsA);
-  const double secondSetupSeq =
-      complexity::Perf::predicted(secondSetupName, nTermsB, 1);
+  const double secondSolveSeq = predictSeq(secondAlgName, nTermsB, nTermsA);
+  const double secondSetupSeq = predictSeq(secondSetupName, nTermsB, 1);
   const double secondSetupPar =
       predictParallelWallTime(secondSetupSeq, 1u, secondIsQuad);
   const double secondSolvePar =
@@ -518,7 +549,7 @@ Interpolator<F>::sparseInterpolateStage(
   } else {
     LAPP1_ << "    predicted time " << secondAlgTime;
   }
-  eqn = complexity::Perf::getEquation(secondAlgName);
+  eqn = lookupEqn(secondAlgName);
   if (eqn) {
     LAPP1_ << "    equation " << *eqn;
   }
@@ -527,8 +558,8 @@ Interpolator<F>::sparseInterpolateStage(
   // (nTermsB - 1) solves concurrently on pool_.
   const uint64_t totalEvals =
       static_cast<uint64_t>(nTermsA) * static_cast<uint64_t>(nSolvesAPred);
-  const double evalSeq = complexity::Perf::predicted(
-      complexity::AlgEnum::VAL_OF_EVAL, nTermsA, nTermsB - 1);
+  const double evalSeq =
+      predictSeq(complexity::AlgEnum::VAL_OF_EVAL, nTermsA, nTermsB - 1);
   const double evalTime =
       predictParallelWallTime(evalSeq, nSolvesAPred, true);
 
@@ -540,7 +571,7 @@ Interpolator<F>::sparseInterpolateStage(
     LAPP1_ << "  Will be evaluating black box " << totalEvals
            << " times, predicted time " << evalTime;
   }
-  eqn = complexity::Perf::getEquation(complexity::AlgEnum::VAL_OF_EVAL);
+  eqn = lookupEqn(complexity::AlgEnum::VAL_OF_EVAL);
   if (eqn) {
     LAPP1_ << "    equation " << *eqn;
   }

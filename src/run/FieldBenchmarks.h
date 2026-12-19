@@ -6,7 +6,7 @@
 #include "complexity/AlgEnum.h"
 #include "complexity/Equation.h"
 #include "complexity/Estimator.h"
-#include "complexity/Perf.h"
+#include "complexity/PerfRegistry.h"
 #include "operation/field/benchmark.h"
 #include "operation/vandermonde/benchmark.h"
 #include "util/MultiIndexMap.h"
@@ -22,20 +22,20 @@ namespace run {
 class FieldBenchmarks {
  public:
   template <typename BENCHMARKER>
-  void runFieldOperation(complexity::AlgEnum alg, const std::string& fieldId,
-                         util::MultiIndexMap* mmap) {
+  void runFieldOperation(complexity::PerfRegistry& perfRegistry,
+                         complexity::AlgEnum alg, util::MultiIndexMap* mmap) {
     util::MultiIndexMap& m = *mmap;  // Reference is more convenient
 
     const double MAX_FIELD_TEST_TIME = 5.0;  // seconds
     const unsigned int FIELD_PRECISION_DIGITS = 3;
-    const std::string algKey = fieldId + "_" + alg.toString();
+    const std::string algKey = alg.toString();
     {
       using namespace complexity;
-      Perf::registerAlg<LinearEquation>(algKey);
+      perfRegistry.registerAlg<LinearEquation>(algKey);
 
-      Perf::exercise(algKey, BENCHMARKER(), MAX_FIELD_TEST_TIME,
-                     FIELD_PRECISION_DIGITS);
-      const Equation* eq = Perf::getEquation(algKey);
+      perfRegistry.exercise(algKey, BENCHMARKER(), MAX_FIELD_TEST_TIME,
+                            FIELD_PRECISION_DIGITS);
+      const Equation* eq = perfRegistry.getEquation(algKey);
 
       if (eq) {
         LAPP1_ << alg.toString() << ": " << std::fixed << std::setprecision(4)
@@ -120,17 +120,17 @@ class FieldBenchmarks {
     m["fourier_order"] = order;
     m["size"] = F::getSize();
 
-    const std::string fieldId = F::getId();
+    complexity::PerfRegistry perfRegistry;
     runFieldOperation<operation::field::Add<F> >(
-        complexity::AlgEnum::FIELD_ADD, fieldId, &(m["operation"]["add"]));
+        perfRegistry, complexity::AlgEnum::FIELD_ADD, &(m["operation"]["add"]));
     runFieldOperation<operation::field::Subtract<F> >(
-        complexity::AlgEnum::FIELD_SUB, fieldId, &(m["operation"]["sub"]));
+        perfRegistry, complexity::AlgEnum::FIELD_SUB, &(m["operation"]["sub"]));
     runFieldOperation<operation::field::Multiply<F> >(
-        complexity::AlgEnum::FIELD_MUL, fieldId, &(m["operation"]["mul"]));
+        perfRegistry, complexity::AlgEnum::FIELD_MUL, &(m["operation"]["mul"]));
     runFieldOperation<operation::field::Divide<F> >(
-        complexity::AlgEnum::FIELD_DIV, fieldId, &(m["operation"]["div"]));
+        perfRegistry, complexity::AlgEnum::FIELD_DIV, &(m["operation"]["div"]));
     runFieldOperation<operation::field::Inverse<F> >(
-        complexity::AlgEnum::FIELD_INV, fieldId, &(m["operation"]["inv"]));
+        perfRegistry, complexity::AlgEnum::FIELD_INV, &(m["operation"]["inv"]));
 
     const double BENCHMARK_TIME_LIMIT = 2.0;
     const unsigned int BENCHMARK_PRECISION_DIGITS = 3;
@@ -139,13 +139,11 @@ class FieldBenchmarks {
              << " for up to " << BENCHMARK_TIME_LIMIT << " sec (target "
              << BENCHMARK_PRECISION_DIGITS << " digits precision)";
       const complexity::AlgEnum alg = complexity::AlgEnum::VAND_QUAD_SETUP;
-      const std::string algKey = fieldId + "_" + alg.toString();
-      complexity::Perf::registerAlg<complexity::QuadEquation>(algKey);
-      complexity::Perf::exercise(algKey,
-                                 operation::vandermonde::QuadSetup<F>(),
-                                 BENCHMARK_TIME_LIMIT,
-                                 BENCHMARK_PRECISION_DIGITS);
-      const complexity::Equation* eq = complexity::Perf::getEquation(algKey);
+      const std::string algKey = alg.toString();
+      perfRegistry.registerAlg<complexity::QuadEquation>(algKey);
+      perfRegistry.exercise(algKey, operation::vandermonde::QuadSetup<F>(),
+                            BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
+      const complexity::Equation* eq = perfRegistry.getEquation(algKey);
       if (eq) {
         double timeToEval = eq->evaluateAt(1000000);
         LAPP1_ << "Vandermonde Quad setup for size 1000000 in " << std::fixed

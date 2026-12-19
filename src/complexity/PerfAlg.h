@@ -19,38 +19,38 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "complexity/Perf.h"
-#include "util/log.h"
+#include "complexity/PerfRegistry.h"
+
+#include <boost/shared_ptr.hpp>
+#include <limits>
+#include <string>
+#include <utility>
 
 namespace complexity {
 
 template <typename EQN, typename T>
 class PerfAlg : public T {
  public:
-  PerfAlg(const char* name) : name_(name) { Perf::registerAlg<EQN>(name_); }
-
-  template <typename A1>
-  PerfAlg(const char* name, A1 a1) : T(a1), name_(name) {
-    Perf::registerAlg<EQN>(name_);
-  }
-
-  template <typename A1, typename A2>
-  PerfAlg(const char* name, A1 a1, A2 a2) : T(a1, a2), name_(name) {
-    Perf::registerAlg<EQN>(name_);
-  }
-
-  template <typename A1, typename A2, typename A3>
-  PerfAlg(const char* name, A1 a1, A2 a2, A3 a3) : T(a1, a2, a3), name_(name) {
-    Perf::registerAlg<EQN>(name_);
+  template <typename... Args>
+  PerfAlg(boost::shared_ptr<PerfRegistry> registry, const char* name,
+          Args&&... args)
+      : T(std::forward<Args>(args)...),
+        registry_(std::move(registry)),
+        name_(name) {
+    if (registry_) {
+      registry_->template registerAlg<EQN>(name_);
+    }
   }
 
   const std::string& getName() const { return name_; }
 
   double predicted(double size, int nTimes) const {
-    return Perf::predicted(name_, size, nTimes);
+    return registry_ ? registry_->predicted(name_, size, nTimes)
+                     : std::numeric_limits<double>::quiet_NaN();
   }
 
  private:
+  boost::shared_ptr<PerfRegistry> registry_;
   std::string name_;
 };  // class PerfAlg
 

@@ -2,6 +2,7 @@
 #define NTRP_MATH_RANDOM_H
 
 #include <boost/random.hpp>
+#include <cstdint>
 #include <mutex>
 
 #ifdef max
@@ -9,6 +10,19 @@
 #endif
 
 namespace math {
+
+/**
+ * @brief Derives a well-mixed 64-bit seed from (baseSeed, streamId) via the
+ *        SplitMix64 finalizer so independent tasks/threads can construct their
+ *        own lock-free std::mt19937_64 instances deterministically.
+ */
+inline uint64_t deriveSeed(uint64_t baseSeed, uint64_t streamId) {
+  uint64_t z =
+      baseSeed + UINT64_C(0x9e3779b97f4a7c15) * (streamId + UINT64_C(1));
+  z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return z ^ (z >> 31);
+}
 
 template <typename UIntType>
 class random {

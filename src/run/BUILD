@@ -16,7 +16,7 @@ cc_library(
         "//src/complexity:AlgEnum",
         "//src/complexity:equation",
         "//src/complexity:estimator",
-        "//src/complexity:perf",
+        "//src/complexity:perf_registry",
         "//src/math:base",
         "//src/operation/field:benchmark",
         "//src/operation/vandermonde:benchmark",
@@ -32,7 +32,7 @@ cc_library(
     ],
     deps = [
         "//src/complexity:AlgEnum",
-        "//src/complexity:perf",
+        "//src/complexity:perf_registry",
         "//src/eval:code_generator",
         "//src/eval/util:instruction_counter",
         "//src/interp:VandSolveTypeEnum",

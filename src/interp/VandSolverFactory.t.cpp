@@ -1,7 +1,7 @@
 #include "interp/VandSolverFactory.h"
 
 #include "complexity/AlgEnum.h"
-#include "complexity/Perf.h"
+#include "complexity/PerfRegistry.h"
 #include "math/util/prime.h"
 #include "operation/field/setup.h"
 
@@ -12,27 +12,28 @@
 
 BOOST_AUTO_TEST_SUITE(VandSolverFactorySuite);
 
-BOOST_AUTO_TEST_CASE(best_selects_faster_algorithm) {
-  using F = math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P31>;
+namespace {
+
+boost::shared_ptr<complexity::PerfRegistry> makeRegistry(double quadSetupC,
+                                                         double quadSolveC,
+                                                         double fftSetupC,
+                                                         double fftSolveC) {
   using namespace complexity;
+  boost::shared_ptr<PerfRegistry> reg(new PerfRegistry());
+  reg->registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
+  reg->registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
+  reg->registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SETUP);
+  reg->registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
 
-  Perf::registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
-  Perf::registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
-  Perf::registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SETUP);
-  Perf::registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
-
-  // Feed synthetic equations with a crossover around n ~ 20:
-  //   QUAD: 1e-6 * n^2 (fast for small n, slow for large n)
-  //   FFT:  1e-6 * n * log2(n)^2 (slower for small n, faster for large n)
-  auto seedQuad = [](const char* alg, double c) {
-    auto tr = Perf::getTracker(alg);
+  auto seedQuad = [&](const char* alg, double c) {
+    auto tr = reg->getTracker(alg);
     BOOST_REQUIRE(tr);
     for (int n : {16, 32, 64, 128}) {
       tr->addMeasurement(n, c * n * n, n);
     }
   };
-  auto seedFft = [](const char* alg, double c) {
-    auto tr = Perf::getTracker(alg);
+  auto seedFft = [&](const char* alg, double c) {
+    auto tr = reg->getTracker(alg);
     BOOST_REQUIRE(tr);
     for (int n : {16, 32, 64, 128}) {
       const double lg = std::log2(static_cast<double>(n));
@@ -40,12 +41,26 @@ BOOST_AUTO_TEST_CASE(best_selects_faster_algorithm) {
     }
   };
 
-  seedQuad(AlgEnum::VAL_OF_VAND_QUAD_SETUP, 1e-7);
-  seedQuad(AlgEnum::VAL_OF_VAND_QUAD_SOLVE, 1e-6);
-  seedFft(AlgEnum::VAL_OF_VAND_FFT_SETUP, 5e-6);
-  seedFft(AlgEnum::VAL_OF_VAND_FFT_SOLVE, 1e-6);
+  seedQuad(AlgEnum::VAL_OF_VAND_QUAD_SETUP, quadSetupC);
+  seedQuad(AlgEnum::VAL_OF_VAND_QUAD_SOLVE, quadSolveC);
+  seedFft(AlgEnum::VAL_OF_VAND_FFT_SETUP, fftSetupC);
+  seedFft(AlgEnum::VAL_OF_VAND_FFT_SOLVE, fftSolveC);
+  return reg;
+}
 
-  interp::VandSolverFactory<F> bestFactory(interp::VandSolveTypeEnum::BEST);
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(best_selects_faster_algorithm) {
+  using F = math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P31>;
+  using namespace complexity;
+
+  // Feed synthetic equations with a crossover around n ~ 20:
+  //   QUAD: 1e-6 * n^2 (fast for small n, slow for large n)
+  //   FFT:  1e-6 * n * log2(n)^2 (slower for small n, faster for large n)
+  auto reg = makeRegistry(1e-7, 1e-6, 5e-6, 1e-6);
+
+  interp::VandSolverFactory<F> bestFactory(interp::VandSolveTypeEnum::BEST,
+                                           reg);
   util::ThreadPool seqPool(1);
 
   // Small n = 8: QUAD (6.4e-5 per solve) < FFT (7.2e-5 per solve + setup)
@@ -79,6 +94,28 @@ BOOST_AUTO_TEST_CASE(best_selects_faster_algorithm) {
     BOOST_CHECK(dynamic_cast<math::vandermonde::FFTSolver<F>*>(solver.get()) !=
                 nullptr);
   }
+}
+
+BOOST_AUTO_TEST_CASE(independent_registries_are_isolated) {
+  using F = math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P31>;
+  using namespace complexity;
+
+  // Registry A strongly favors QUAD; Registry B strongly favors FFT.
+  auto regQuad = makeRegistry(1e-9, 1e-9, 1e-3, 1e-3);
+  auto regFft = makeRegistry(1e-3, 1e-3, 1e-9, 1e-9);
+
+  interp::VandSolverFactory<F> facQuad(interp::VandSolveTypeEnum::BEST,
+                                       regQuad);
+  interp::VandSolverFactory<F> facFft(interp::VandSolveTypeEnum::BEST, regFft);
+  interp::VandSolverFactory<F> facMissing(interp::VandSolveTypeEnum::BEST);
+
+  const char* algQuad = facQuad.getAlgName(64, 50);
+  const char* algFft = facFft.getAlgName(64, 50);
+  BOOST_REQUIRE(algQuad != nullptr);
+  BOOST_REQUIRE(algFft != nullptr);
+  BOOST_CHECK_EQUAL(std::strcmp(algQuad, AlgEnum::VAL_OF_VAND_QUAD_SOLVE), 0);
+  BOOST_CHECK_EQUAL(std::strcmp(algFft, AlgEnum::VAL_OF_VAND_FFT_SOLVE), 0);
+  BOOST_CHECK(facMissing.getAlgName(64, 50) == nullptr);
 }
 
 BOOST_AUTO_TEST_SUITE_END();

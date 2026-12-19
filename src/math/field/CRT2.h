@@ -96,6 +96,20 @@ class CRT2 {
    */
   __forceinline void invertableRandom();
 
+  template <typename Rng>
+  __forceinline void random(Rng& rng) {
+    for (size_t i = 0; i < multMod.getSize(); ++i) {
+      vals_[i] = static_cast<ubase_type>(rng()) % multMod[i];
+    }
+  }
+
+  template <typename Rng>
+  __forceinline void invertableRandom(Rng& rng) {
+    do {
+      this->random(rng);
+    } while (!this->hasInverse());
+  }
+
   /**
    * @brief Returns true if this instance equivalent to given integer.
    */

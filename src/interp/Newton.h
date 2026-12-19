@@ -7,6 +7,7 @@
  */
 
 #include "algebra/Polynomial.h"
+#include "math/util/random.h"
 #include "util/log.h"
 
 #include <vector>
@@ -58,16 +59,16 @@ void newton(unsigned int maxdeg, const F* x, const F* y, F* f) {
   }
 }
 
-template <typename F, typename E>
+template <typename F, typename E, typename Rng>
 boost::shared_ptr<algebra::Polynomial<F> > newtonInterpolateUnivariateEvaluator(
-    unsigned int maxdeg, const std::string& varName, E& evaluator) {
+    unsigned int maxdeg, const std::string& varName, E& evaluator, Rng& rng) {
   const unsigned int nTerms = maxdeg + 1u;
   std::vector<F> xPoints(nTerms);
   std::vector<F> yPoints(nTerms);
   std::vector<F> coeffs(nTerms);
   LTRC_ << "Newton interpolating " << varName << " up to deg " << maxdeg;
   for (unsigned int i = 0; i < nTerms; ++i) {
-    xPoints[i].invertableRandom();
+    xPoints[i].invertableRandom(rng);
     yPoints[i] = evaluator(&xPoints[i]);
     LTRC_ << "  x=" << xPoints[i] << "  y=" << yPoints[i];
   }
@@ -93,6 +94,16 @@ boost::shared_ptr<algebra::Polynomial<F> > newtonInterpolateUnivariateEvaluator(
     }
   }
   return ppol;
+}
+
+template <typename F, typename E>
+boost::shared_ptr<algebra::Polynomial<F> > newtonInterpolateUnivariateEvaluator(
+    unsigned int maxdeg, const std::string& varName, E& evaluator) {
+  auto globalRng = []() {
+    return math::random<typename F::ubase_type>::get();
+  };
+  return newtonInterpolateUnivariateEvaluator<F>(maxdeg, varName, evaluator,
+                                                 globalRng);
 }
 
 }  // namespace interp

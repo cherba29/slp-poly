@@ -96,6 +96,20 @@ class CRT {
    */
   __forceinline void invertableRandom();
 
+  template <typename Rng>
+  __forceinline void random(Rng& rng) {
+    for (unsigned int i = 0; i < nPrimes_; ++i) {
+      vals_[i] = static_cast<ubase_type>(rng()) % primes_[i];
+    }
+  }
+
+  template <typename Rng>
+  __forceinline void invertableRandom(Rng& rng) {
+    do {
+      this->random(rng);
+    } while (!this->hasInverse());
+  }
+
   /**
    * @brief Returns true if this instance equivalent to given integer.
    */

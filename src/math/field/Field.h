@@ -177,6 +177,20 @@ class Field {
   Field& random();
   Field& invertableRandom();
 
+  template <typename Rng>
+  Field& random(Rng& rng) {
+    val_ = static_cast<ubase_type>(rng()) % params_.modulus;
+    return *this;
+  }
+
+  template <typename Rng>
+  Field& invertableRandom(Rng& rng) {
+    do {
+      random(rng);
+    } while (!hasInverse());
+    return *this;
+  }
+
   template <sbase_type VAL>
   [[nodiscard]] bool is() const {
     const ubase_type m = params_.modulus;

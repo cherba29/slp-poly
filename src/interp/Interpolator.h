@@ -5,16 +5,18 @@
  * @file Interpolator.h Definition of interp::Interpolator
  */
 
-#include "interp/Newton.h"
-#include "interp/VandSolverFactory.h"
 #include "algebra/PartialPolynomial.h"
 #include "algebra/Polynomial.h"
+#include "complexity/PerfRegistry.h"
+#include "interp/Newton.h"
 #include "interp/PrunningEnum.h"
+#include "interp/VandSolverFactory.h"
 #include "interp/VarOrderEnum.h"
 #include "math/util/prime.h"
 #include "util/ThreadPool.h"
 
 #include <boost/shared_ptr.hpp>
+#include <cstdint>
 
 namespace interp {
 
@@ -32,18 +34,27 @@ class Interpolator {
    * @param verifyFinal - verify final polynomial against black box on that
    *        many random points
    */
-  Interpolator(boost::shared_ptr<VandSolverFactory<F> > vf,
-               const typename algebra::PartialPolynomial<F>::OrderByFunctor&
-                   polOrderSortBy,
-               PrunningEnum prn, int verifyStage, int verifyFinal,
-               unsigned int numThreads = 0)
+  Interpolator(
+      boost::shared_ptr<VandSolverFactory<F> > vf,
+      const typename algebra::PartialPolynomial<F>::OrderByFunctor&
+          polOrderSortBy,
+      PrunningEnum prn, int verifyStage, int verifyFinal,
+      unsigned int numThreads = 0,
+      boost::shared_ptr<const complexity::PerfRegistry> perfRegistry =
+          boost::shared_ptr<const complexity::PerfRegistry>(),
+      uint64_t randomSeed = 1)
       : vf_(vf),
+        perfRegistry_(perfRegistry ? perfRegistry
+                                   : (vf ? vf->getPerfRegistry()
+                                         : boost::shared_ptr<
+                                               const complexity::PerfRegistry>())),
         polOrderSortBy_(polOrderSortBy),
         prn_(prn),
         verifyStage_(verifyStage),
         verifyFinal_(verifyFinal),
         pool_(util::ThreadPool::resolveThreadCount(numThreads)),
-        parallelSpeedup_(static_cast<double>(pool_.size())) {}
+        parallelSpeedup_(static_cast<double>(pool_.size())),
+        randomSeed_(randomSeed) {}
 
   unsigned int getNumThreads() const { return pool_.size(); }
 
@@ -131,6 +142,7 @@ class Interpolator {
                                  unsigned int nTasks, bool isQuad) const;
 
   boost::shared_ptr<VandSolverFactory<F> > vf_;
+  boost::shared_ptr<const complexity::PerfRegistry> perfRegistry_;
 
   /**
    * @brief Chosen ordering on partially interpolated polynomials
@@ -143,6 +155,7 @@ class Interpolator {
   unsigned int verifyFinal_;
   util::ThreadPool pool_;
   double parallelSpeedup_;
+  uint64_t randomSeed_;
 };
 
 }  // namespace interp

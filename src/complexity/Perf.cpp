@@ -19,33 +19,24 @@
 
 #include "Perf.h"
 
-#include "Estimator.h"
-#include "Tracker.h"
 #include "util/log.h"
 
-#include <boost/shared_ptr.hpp>
+#include <limits>
 
 #define LOG_MODULE ::logging::LogModuleEnum::COMPLEXITY
 
 namespace complexity {
 
-namespace {
-
-typedef std::map<std::string, boost::shared_ptr<TrackWithEqn> > Name2TrackerMap;
-Name2TrackerMap trackedAlgs;
-
-}  // anonymous namespace
-
-Perf::Perf(const std::string& alg, double size, int nTimes)
-    : size_(size), nTimes_(nTimes) {
-  Name2TrackerMap::iterator it = trackedAlgs.find(alg);
-  if (it != trackedAlgs.end()) {
-    tracker_ = it->second;
-  }
+Perf::Perf(PerfRegistry& registry, const std::string& alg, double size,
+           int nTimes)
+    : tracker_(registry.getTracker(alg)), size_(size), nTimes_(nTimes) {
   LTRC_ << "Starting perf monitor for " << alg << " size=" << size
         << ", ntimes=" << nTimes << " predicted " << this->predicted();
   startTime_ = std::chrono::steady_clock::now();
 }
+
+Perf::Perf(const std::string& alg, double size, int nTimes)
+    : Perf(PerfRegistry::defaultRegistry(), alg, size, nTimes) {}
 
 Perf::~Perf() {
   if (tracker_) {
@@ -64,11 +55,7 @@ double Perf::predicted() const {
 }
 
 double Perf::predicted(const std::string& alg, double size, int nTimes) {
-  Name2TrackerMap::iterator it = trackedAlgs.find(alg);
-  if (it == trackedAlgs.end()) {
-    return std::numeric_limits<double>::quiet_NaN();
-  }
-  return nTimes * (it->second)->getEquation().evaluateAt(size);
+  return PerfRegistry::defaultRegistry().predicted(alg, size, nTimes);
 }
 
 double Perf::current() const {
@@ -79,36 +66,20 @@ double Perf::current() const {
 
 int Perf::registerAlg(const std::string& alg,
                       boost::shared_ptr<TrackWithEqn> eqn) {
-  std::pair<Name2TrackerMap::iterator, bool> inserted =
-      trackedAlgs.insert(std::make_pair(alg, eqn));
-  return inserted.second ? 0 : -1;
+  return PerfRegistry::defaultRegistry().registerAlg(alg, eqn);
 }
 
 boost::shared_ptr<TrackWithEqn> Perf::getTracker(const std::string& alg) {
-  Name2TrackerMap::iterator it = trackedAlgs.find(alg);
-  if (it == trackedAlgs.end()) {
-    return boost::shared_ptr<TrackWithEqn>();
-  }
-  return it->second;
+  return PerfRegistry::defaultRegistry().getTracker(alg);
 }
 
 const Equation* Perf::getEquation(const std::string& alg) {
-  Name2TrackerMap::iterator it = trackedAlgs.find(alg);
-  if (it == trackedAlgs.end()) {
-    LDBG_ << "Algorithm " << alg << " is not tracked";
-    return NULL;
-  }
-  return &(it->second->getEquation());
+  return PerfRegistry::defaultRegistry().getEquation(alg);
 }
 
 void Perf::exercise(const std::string& alg, TestFunction f, double maxTime,
                     unsigned int precisionDigits) {
-  Name2TrackerMap::iterator it = trackedAlgs.find(alg);
-  if (it == trackedAlgs.end()) {
-    return;
-  }
-  Estimator est(f, it->second);
-  est.run(maxTime, precisionDigits);
+  PerfRegistry::defaultRegistry().exercise(alg, f, maxTime, precisionDigits);
 }
 
 }  // namespace complexity

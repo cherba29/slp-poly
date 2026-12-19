@@ -5,6 +5,7 @@
  * @file VandSolverFactory.h Vandermonde solver factory
  */
 
+#include "complexity/PerfRegistry.h"
 #include "interp/VandSolveTypeEnum.h"
 #include "math/vandermonde/Solver.h"
 #include "util/ThreadPool.h"
@@ -19,7 +20,14 @@ namespace interp {
 template <class F>
 class VandSolverFactory {
  public:
-  VandSolverFactory(VandSolveTypeEnum choice);
+  explicit VandSolverFactory(
+      VandSolveTypeEnum choice,
+      boost::shared_ptr<complexity::PerfRegistry> perfRegistry =
+          boost::shared_ptr<complexity::PerfRegistry>());
+
+  const boost::shared_ptr<complexity::PerfRegistry>& getPerfRegistry() const {
+    return perfRegistry_;
+  }
 
   /**
    * @brief Build Vandermonde matrix solver. Note that constructor will spend
@@ -45,6 +53,7 @@ class VandSolverFactory {
 
  private:
   VandSolveTypeEnum choice_;
+  boost::shared_ptr<complexity::PerfRegistry> perfRegistry_;
 };
 
 }  // namespace interp

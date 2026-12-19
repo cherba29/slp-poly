@@ -7,7 +7,7 @@
  */
 
 #include "complexity/AlgEnum.h"
-#include "complexity/Perf.h"
+#include "complexity/PerfRegistry.h"
 #include "eval/CodeGenerator.h"
 #include "eval/util/InstructionCounter.h"
 #include "interp/Interpolator.h"
@@ -149,8 +149,8 @@ class Interpolation {
     }
 
     // == Set random Seed =================================
+    typename F::ubase_type seed;
     {
-      typename F::ubase_type seed;
       if (interpProfile_->getRandomSeed()) {
         seed = *(interpProfile_->getRandomSeed());
       } else {
@@ -245,15 +245,21 @@ class Interpolation {
       }
     }
     // == Benchmark main used algorithms ==================
+    boost::shared_ptr<complexity::PerfRegistry> perfRegistry(
+        new complexity::PerfRegistry());
     {
       using namespace complexity;
-      Perf::registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
-      Perf::registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
+      perfRegistry->registerAlg<BigOQuadEquation>(
+          AlgEnum::VAL_OF_VAND_QUAD_SETUP);
+      perfRegistry->registerAlg<BigOQuadEquation>(
+          AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
 
-      Perf::registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SETUP);
-      Perf::registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
+      perfRegistry->registerAlg<BigONLogN2Equation>(
+          AlgEnum::VAL_OF_VAND_FFT_SETUP);
+      perfRegistry->registerAlg<BigONLogN2Equation>(
+          AlgEnum::VAL_OF_VAND_FFT_SOLVE);
 
-      Perf::registerAlg<BigOLinearEquation>(AlgEnum::VAL_OF_EVAL);
+      perfRegistry->registerAlg<BigOLinearEquation>(AlgEnum::VAL_OF_EVAL);
 
       const double BENCHMARK_TIME_LIMIT = 5.0;
       const unsigned int BENCHMARK_PRECISION_DIGITS = 6;
@@ -265,11 +271,13 @@ class Interpolation {
         LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SETUP << " for up to "
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        Perf::exercise(AlgEnum::VAL_OF_VAND_QUAD_SETUP,
-                       operation::vandermonde::QuadSetup<F>(&seqBenchPool),
-                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
+        perfRegistry->exercise(AlgEnum::VAL_OF_VAND_QUAD_SETUP,
+                               operation::vandermonde::QuadSetup<F>(
+                                   &seqBenchPool),
+                               BENCHMARK_TIME_LIMIT,
+                               BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
-            Perf::getEquation(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
+            perfRegistry->getEquation(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
         if (eq) {
           LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
                  << " digits precision)";
@@ -283,11 +291,13 @@ class Interpolation {
         LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SOLVE << " for up to "
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        Perf::exercise(AlgEnum::VAL_OF_VAND_QUAD_SOLVE,
-                       operation::vandermonde::QuadSolve<F>(&seqBenchPool),
-                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
+        perfRegistry->exercise(AlgEnum::VAL_OF_VAND_QUAD_SOLVE,
+                               operation::vandermonde::QuadSolve<F>(
+                                   &seqBenchPool),
+                               BENCHMARK_TIME_LIMIT,
+                               BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
-            Perf::getEquation(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
+            perfRegistry->getEquation(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
         if (eq) {
           LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
                  << " digits precision)";
@@ -301,11 +311,13 @@ class Interpolation {
         LAPP1_ << "Benchmarking " << AlgEnum::VAND_FFT_SETUP << " for up to "
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        Perf::exercise(AlgEnum::VAL_OF_VAND_FFT_SETUP,
-                       operation::vandermonde::FFTSetup<F>(&seqBenchPool),
-                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
+        perfRegistry->exercise(AlgEnum::VAL_OF_VAND_FFT_SETUP,
+                               operation::vandermonde::FFTSetup<F>(
+                                   &seqBenchPool),
+                               BENCHMARK_TIME_LIMIT,
+                               BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
-            Perf::getEquation(AlgEnum::VAL_OF_VAND_FFT_SETUP);
+            perfRegistry->getEquation(AlgEnum::VAL_OF_VAND_FFT_SETUP);
         if (eq) {
           LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
                  << " digits precision)";
@@ -319,11 +331,13 @@ class Interpolation {
         LAPP1_ << "Benchmarking " << AlgEnum::VAND_FFT_SOLVE << " for up to "
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        Perf::exercise(AlgEnum::VAL_OF_VAND_FFT_SOLVE,
-                       operation::vandermonde::FFTSolve<F>(&seqBenchPool),
-                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
+        perfRegistry->exercise(AlgEnum::VAL_OF_VAND_FFT_SOLVE,
+                               operation::vandermonde::FFTSolve<F>(
+                                   &seqBenchPool),
+                               BENCHMARK_TIME_LIMIT,
+                               BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
-            Perf::getEquation(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
+            perfRegistry->getEquation(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
         if (eq) {
           LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
                  << " digits precision)";
@@ -337,11 +351,12 @@ class Interpolation {
         LAPP1_ << "Benchmarking " << AlgEnum::EVAL << " for up to "
                << BENCHMARK_TIME_LIMIT << " sec (target "
                << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        Perf::exercise(AlgEnum::VAL_OF_EVAL,
-                       operation::eval::Evaluator<F>(bbeval),
-                       BENCHMARK_TIME_LIMIT, BENCHMARK_PRECISION_DIGITS);
+        perfRegistry->exercise(AlgEnum::VAL_OF_EVAL,
+                               operation::eval::Evaluator<F>(bbeval),
+                               BENCHMARK_TIME_LIMIT,
+                               BENCHMARK_PRECISION_DIGITS);
         const complexity::Equation* eq =
-            Perf::getEquation(AlgEnum::VAL_OF_EVAL);
+            perfRegistry->getEquation(AlgEnum::VAL_OF_EVAL);
         if (eq) {
           LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
                  << " digits precision)";
@@ -355,9 +370,10 @@ class Interpolation {
 
     // == Create and run interpolator on black box ========
     interp::Interpolator<F> interp(
-        getVandermondeFactory<F>(), getInterpPolynomialOrder<F>(),
+        getVandermondeFactory<F>(perfRegistry), getInterpPolynomialOrder<F>(),
         interpProfile_->getPrunningChoice(), interpProfile_->getVerifyStage(),
-        interpProfile_->getVerifyFinal(), interpProfile_->getNumThreads());
+        interpProfile_->getVerifyFinal(), interpProfile_->getNumThreads(),
+        perfRegistry, static_cast<uint64_t>(seed));
 
     if (interp.getNumThreads() > 1u) {
       const double speedup = interp.calibrateParallelSpeedup();
@@ -411,20 +427,24 @@ class Interpolation {
    * @brief Return vandermonde factory based on interpolation profile
    */
   template <typename F>
-  boost::shared_ptr<interp::VandSolverFactory<F> > getVandermondeFactory() {
+  boost::shared_ptr<interp::VandSolverFactory<F> > getVandermondeFactory(
+      const boost::shared_ptr<complexity::PerfRegistry>& perfRegistry) {
     switch (interpProfile_->getVandermondeSolver().getId()) {
       case interp::VandSolveTypeEnum::QUAD:
         return boost::shared_ptr<interp::VandSolverFactory<F> >(
-            new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::QUAD));
+            new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::QUAD,
+                                             perfRegistry));
       case interp::VandSolveTypeEnum::FFT:
         return boost::shared_ptr<interp::VandSolverFactory<F> >(
-            new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::FFT));
+            new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::FFT,
+                                             perfRegistry));
       case interp::VandSolveTypeEnum::BEST:
       default:
         break;
     }
     return boost::shared_ptr<interp::VandSolverFactory<F> >(
-        new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::BEST));
+        new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::BEST,
+                                         perfRegistry));
   }
 };  // class Interpolation
 

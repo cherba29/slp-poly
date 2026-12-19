@@ -1,7 +1,7 @@
 #include "interp/Interpolator.h"
 
 #include "complexity/AlgEnum.h"
-#include "complexity/Perf.h"
+#include "complexity/PerfRegistry.h"
 #include "context/maple/Driver.h"
 #include "eval/CodeGenerator.h"
 #include "operation/field/setup.h"
@@ -9,6 +9,7 @@
 #include <boost/test/unit_test.hpp>
 #include <cmath>
 #include <map>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -27,26 +28,27 @@ boost::shared_ptr<eval::Evaluator<F> > compileSlp(const std::string& slp) {
   return ev;
 }
 
-// Seeds Perf with synthetic complexity equations so BEST/adapt works cleanly
-// without spending 25 seconds on live startup calibration in unit tests.
-void seedSyntheticPerfEquations() {
+// Constructs an isolated PerfRegistry seeded with synthetic complexity
+// equations so BEST/calibration works cleanly without global mutable state.
+boost::shared_ptr<complexity::PerfRegistry> makeSyntheticPerfRegistry() {
   using namespace complexity;
-  Perf::registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
-  Perf::registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
-  Perf::registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SETUP);
-  Perf::registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
-  Perf::registerAlg<BigOLinearEquation>(AlgEnum::VAL_OF_EVAL);
+  boost::shared_ptr<PerfRegistry> reg(new PerfRegistry());
+  reg->registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
+  reg->registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
+  reg->registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SETUP);
+  reg->registerAlg<BigONLogN2Equation>(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
+  reg->registerAlg<BigOLinearEquation>(AlgEnum::VAL_OF_EVAL);
 
-  auto seedQuad = [](const char* alg, double c) {
-    auto tr = Perf::getTracker(alg);
+  auto seedQuad = [&](const char* alg, double c) {
+    auto tr = reg->getTracker(alg);
     if (tr) {
       for (int n : {16, 32, 64}) {
         tr->addMeasurement(n, c * n * n, n);
       }
     }
   };
-  auto seedFft = [](const char* alg, double c) {
-    auto tr = Perf::getTracker(alg);
+  auto seedFft = [&](const char* alg, double c) {
+    auto tr = reg->getTracker(alg);
     if (tr) {
       for (int n : {16, 32, 64}) {
         const double lg = std::log2(static_cast<double>(n));
@@ -54,8 +56,8 @@ void seedSyntheticPerfEquations() {
       }
     }
   };
-  auto seedLinear = [](const char* alg, double c) {
-    auto tr = Perf::getTracker(alg);
+  auto seedLinear = [&](const char* alg, double c) {
+    auto tr = reg->getTracker(alg);
     if (tr) {
       for (int n : {16, 32, 64}) {
         tr->addMeasurement(n, c * n, n);
@@ -68,6 +70,7 @@ void seedSyntheticPerfEquations() {
   seedFft(AlgEnum::VAL_OF_VAND_FFT_SETUP, 1e-7);
   seedFft(AlgEnum::VAL_OF_VAND_FFT_SOLVE, 5e-8);
   seedLinear(AlgEnum::VAL_OF_EVAL, 5e-7);
+  return reg;
 }
 
 // Evaluates a recovered Polynomial<F> at points mapped by variable name to match
@@ -114,8 +117,7 @@ using InterpTestFields = boost::mpl::list<
     >;
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(interpolate_univariate_slp, F, InterpTestFields) {
-  math::random<typename F::ubase_type>::setSeed(42);
-  seedSyntheticPerfEquations();
+  auto reg = makeSyntheticPerfRegistry();
 
   // f(x) = 3*x^4 - 2*x^3 - 2*x^2 + 5 (4 non-zero terms)
   const std::string slp =
@@ -125,10 +127,10 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(interpolate_univariate_slp, F, InterpTestFields) {
 
   auto ev = compileSlp<F>(slp);
   boost::shared_ptr<interp::VandSolverFactory<F> > vf(
-      new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::QUAD));
+      new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::QUAD, reg));
   interp::Interpolator<F> interp(
       vf, typename algebra::PartialPolynomial<F>::MaxTermsOrder(),
-      interp::PrunningEnum::NONE, 5, 5, 1);
+      interp::PrunningEnum::NONE, 5, 5, 1, reg, /*randomSeed=*/42);
 
   auto poly = interp.template interpolate<eval::Evaluator<F> >(*ev);
   BOOST_REQUIRE(poly);
@@ -147,7 +149,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(interpolate_univariate_slp, F, InterpTestFields) {
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(interpolate_multivariate_det_quad_fft_and_threads,
                               F, InterpTestFields) {
-  seedSyntheticPerfEquations();
+  auto reg = makeSyntheticPerfRegistry();
 
   // det([[x^2 + y, z], [-y, x + 2*y - z]])
   //   = x^3 + 2*x^2*y - x^2*z + x*y + 2*y^2  (exact 5 non-zero terms)
@@ -170,13 +172,12 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(interpolate_multivariate_det_quad_fft_and_threads,
 
   for (const auto& mode : modes) {
     for (unsigned int nt : threadCounts) {
-      math::random<typename F::ubase_type>::setSeed(123);
       auto ev = compileSlp<F>(slp);
       boost::shared_ptr<interp::VandSolverFactory<F> > vf(
-          new interp::VandSolverFactory<F>(mode));
+          new interp::VandSolverFactory<F>(mode, reg));
       interp::Interpolator<F> interp(
           vf, typename algebra::PartialPolynomial<F>::MaxTermsOrder(),
-          interp::PrunningEnum::NONE, 5, 5, nt);
+          interp::PrunningEnum::NONE, 5, 5, nt, reg, /*randomSeed=*/123);
 
       auto poly = interp.template interpolate<eval::Evaluator<F> >(*ev);
       BOOST_REQUIRE(poly);
@@ -189,8 +190,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(interpolate_multivariate_det_quad_fft_and_threads,
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(interpolate_larger_multivariate_polynomial, F,
                               InterpTestFields) {
-  seedSyntheticPerfEquations();
-  math::random<typename F::ubase_type>::setSeed(99);
+  auto reg = makeSyntheticPerfRegistry();
 
   // (x + 2*y - z)^3 + (x*y - z^2)^2: denser 3-variable polynomial exercising
   // multi-stage Vandermonde batch solving across 4 worker threads.
@@ -203,38 +203,77 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(interpolate_larger_multivariate_polynomial, F,
   auto evPar = compileSlp<F>(slp);
 
   boost::shared_ptr<interp::VandSolverFactory<F> > vf(
-      new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::BEST));
+      new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::BEST, reg));
   interp::Interpolator<F> interpSeq(
       vf, typename algebra::PartialPolynomial<F>::MaxTermsOrder(),
-      interp::PrunningEnum::NONE, 5, 5, 1);
+      interp::PrunningEnum::NONE, 5, 5, 1, reg, /*randomSeed=*/99);
   interp::Interpolator<F> interpPar(
       vf, typename algebra::PartialPolynomial<F>::MaxTermsOrder(),
-      interp::PrunningEnum::NONE, 5, 5, 4);
+      interp::PrunningEnum::NONE, 5, 5, 4, reg, /*randomSeed=*/99);
 
   auto polySeq = interpSeq.template interpolate<eval::Evaluator<F> >(*evSeq);
   auto polyPar = interpPar.template interpolate<eval::Evaluator<F> >(*evPar);
   BOOST_REQUIRE(polySeq);
   BOOST_REQUIRE(polyPar);
   BOOST_CHECK_EQUAL(polyPar->getNumberOfTerms(), polySeq->getNumberOfTerms());
+  // Identical randomSeed yields identical term ordering & coefficients across
+  // thread counts.
+  for (unsigned int t = 0; t < polySeq->getNumberOfTerms(); ++t) {
+    BOOST_CHECK_EQUAL(polyPar->getCoeff(t), polySeq->getCoeff(t));
+    for (unsigned int v = 0; v < polySeq->getNumberOfVariables(); ++v) {
+      BOOST_CHECK_EQUAL(polyPar->getDegree(t, v), polySeq->getDegree(t, v));
+    }
+  }
   verifyPolyMatchesEvaluator(*polySeq, *evSeq, 30);
   verifyPolyMatchesEvaluator(*polyPar, *evPar, 30);
 }
 
+BOOST_AUTO_TEST_CASE_TEMPLATE(seeded_newton_rng_is_independent_of_global_rng, F,
+                              InterpTestFields) {
+  struct RecordingEval {
+    std::vector<F> seenPoints;
+    F operator()(const F* x) {
+      seenPoints.push_back(*x);
+      return (*x) * (*x) + F(3) * (*x) + F(7);
+    }
+  };
+
+  RecordingEval ev1;
+  RecordingEval ev2;
+
+  std::mt19937_64 rng1(math::deriveSeed(777, 2));
+  auto p1 = interp::newtonInterpolateUnivariateEvaluator<F>(3, "x", ev1, rng1);
+
+  // Advance global RNG arbitrarily between runs; explicit RNG must be immune.
+  math::random<typename F::ubase_type>::setSeed(999999);
+  (void)math::random<typename F::ubase_type>::get();
+
+  std::mt19937_64 rng2(math::deriveSeed(777, 2));
+  auto p2 = interp::newtonInterpolateUnivariateEvaluator<F>(3, "x", ev2, rng2);
+
+  BOOST_REQUIRE(p1);
+  BOOST_REQUIRE(p2);
+  BOOST_REQUIRE_EQUAL(ev1.seenPoints.size(), ev2.seenPoints.size());
+  for (size_t i = 0; i < ev1.seenPoints.size(); ++i) {
+    BOOST_CHECK_EQUAL(ev1.seenPoints[i], ev2.seenPoints[i]);
+  }
+}
+
 BOOST_AUTO_TEST_CASE_TEMPLATE(calibrate_parallel_speedup_bounds, F,
                               InterpTestFields) {
-  seedSyntheticPerfEquations();
+  auto reg = makeSyntheticPerfRegistry();
   boost::shared_ptr<interp::VandSolverFactory<F> > vf(
-      new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::QUAD));
+      new interp::VandSolverFactory<F>(interp::VandSolveTypeEnum::QUAD, reg));
 
   interp::Interpolator<F> seqInterp(
       vf, typename algebra::PartialPolynomial<F>::MaxTermsOrder(),
-      interp::PrunningEnum::NONE, 1, 1, 1);
+      interp::PrunningEnum::NONE, 1, 1, 1, reg, /*randomSeed=*/1);
   BOOST_CHECK_EQUAL(seqInterp.calibrateParallelSpeedup(), 1.0);
   BOOST_CHECK_EQUAL(seqInterp.getParallelSpeedup(), 1.0);
 
   interp::Interpolator<F> parInterp(
       vf, typename algebra::PartialPolynomial<F>::MaxTermsOrder(),
-      interp::PrunningEnum::NONE, 1, 1, 4);
+      interp::PrunningEnum::NONE, 1, 1, 4, reg, /*randomSeed=*/1);
   const double s = parInterp.calibrateParallelSpeedup();
   BOOST_CHECK_GE(s, 1.0);
   BOOST_CHECK_LE(s, 4.0);

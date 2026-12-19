@@ -72,6 +72,21 @@ class GoldilocksField {
   // Sets element to a random non-zero (invertible) residue in [1, MOD).
   __forceinline GoldilocksField& invertableRandom();
 
+  template <typename Rng>
+  __forceinline GoldilocksField& random(Rng& rng) {
+    const ubase_type r = static_cast<ubase_type>(rng());
+    val_ = (r >= MOD) ? (r - MOD) : r;
+    return *this;
+  }
+
+  template <typename Rng>
+  __forceinline GoldilocksField& invertableRandom(Rng& rng) {
+    do {
+      random(rng);
+    } while (val_ == 0);
+    return *this;
+  }
+
   //### Property checks ########################################################
   template <int VAL>
   __forceinline bool is() const {
