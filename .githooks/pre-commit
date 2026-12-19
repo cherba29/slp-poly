@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Pre-commit hook requiring VERSION (and synced MODULE.bazel) to be bumped on every commit.
+# Enable with: ./scripts/install_git_hooks.sh
+# Optional convenience: AUTO_BUMP_VERSION=1 git commit ... auto-bumps the patch version.
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "${REPO_ROOT}"
+
+git_dir="$(git rev-parse --git-dir)"
+is_merge_or_rebase=0
+if [[ -f "${git_dir}/MERGE_HEAD" || -f "${git_dir}/CHERRY_PICK_HEAD" || -d "${git_dir}/rebase-merge" || -d "${git_dir}/rebase-apply" ]]; then
+  is_merge_or_rebase=1
+fi
+
+if [[ "${AUTO_BUMP_VERSION:-0}" == "1" && "${is_merge_or_rebase}" == "0" ]]; then
+  if git rev-parse -q --verify HEAD >/dev/null && git cat-file -e HEAD:VERSION 2>/dev/null; then
+    head_version="$(git show HEAD:VERSION | tr -d '[:space:]')"
+    staged_version="$(git show :VERSION 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ "${staged_version}" == "${head_version}" ]]; then
+      "${REPO_ROOT}/scripts/bump_version.sh" patch
+      git add VERSION MODULE.bazel
+    fi
+  fi
+fi
+
+exec "${REPO_ROOT}/scripts/check_version.sh" --staged

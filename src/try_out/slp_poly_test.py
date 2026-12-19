@@ -73,7 +73,7 @@ class SlpPolyTest(unittest.TestCase):
     self.assertMatches(
         stdout,
         '^slp-poly - Polynomial Interpolator \(slp-poly\) Version ' 
-        '[0-9]\.[0-9]\.[0-9] Commit [a-z0-9]\n\n$')
+        '[0-9]+\.[0-9]+\.[0-9]+ Commit [a-z0-9]\n\n$')
     self.assertMultiLineEqual(
         '\n'.join([
             'ERROR At least one of the options',
@@ -93,7 +93,7 @@ class SlpPolyTest(unittest.TestCase):
     self.assertMatches(
         stdout,
         '^slp-poly - Polynomial Interpolator \(slp-poly\) Version ' 
-        '[0-9]\.[0-9]\.[0-9] Commit [a-z0-9]\n\n$')
+        '[0-9]+\.[0-9]+\.[0-9]+ Commit [a-z0-9]\n\n$')
     self.assertMultiLineEqual("""\
 Allowed options:
 
@@ -148,10 +148,10 @@ General Options:
     self.assertMatches(
         stdout,
         '^slp-poly - Polynomial Interpolator \(slp-poly\) Version ' 
-        '[0-9]\.[0-9]\.[0-9] Commit [a-z0-9]\n\n$')
+        '[0-9]+\.[0-9]+\.[0-9]+ Commit [a-z0-9]\n\n$')
     self.assertMatches(
         stderr,
-        '^  Version [0-9]\.[0-9]\.[0-9] built ' 
+        '^  Version [0-9]+\.[0-9]+\.[0-9]+ built ' 
         '[0-9]{4}-[A-z][a-z]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} '
         'Revision 0 Committed on \n'
         '    Compiled with GCC compiler version [^\n]+\n'
@@ -164,7 +164,7 @@ General Options:
     self.assertMatches(
         stdout,
         '^slp-poly - Polynomial Interpolator \(slp-poly\) Version ' 
-        '[0-9]\.[0-9]\.[0-9] Commit [a-z0-9]\n\n$')
+        '[0-9]+\.[0-9]+\.[0-9]+ Commit [a-z0-9]\n\n$')
     self.assertMatches(
         stderr,
         '^\nUsage: ./slp-poly -b \[-o <output file>\]\n'
@@ -182,7 +182,7 @@ General Options:
     self.assertMatches(
         stdout,
         '^slp-poly - Polynomial Interpolator \(slp-poly\) Version ' 
-        '[0-9]\.[0-9]\.[0-9] Commit [a-z0-9]\n\n$')
+        '[0-9]+\.[0-9]+\.[0-9]+ Commit [a-z0-9]\n\n$')
     try:
       data = yaml.load(content)
     except Exception as e:

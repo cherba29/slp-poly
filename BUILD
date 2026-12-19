@@ -1,6 +1,8 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_python//python:defs.bzl", "py_binary")
 
+exports_files(["VERSION"])
+
 cc_binary(
     name = "slp-poly",
     srcs = [

@@ -21,6 +21,7 @@
 #include "Platform.h"
 
 #include "BuildInfo.h"
+#include "platform/Version.h"
 
 #include <sstream>
 
@@ -53,11 +54,11 @@ const char* Platform::getApplicationDescription() {
   return "Polynomial Interpolator (slp-poly)";
 }
 
-int Platform::getMajorVersion() { return 0; }
+int Platform::getMajorVersion() { return SLP_POLY_VERSION_MAJOR; }
 
-int Platform::getMinorVersion() { return 1; }
+int Platform::getMinorVersion() { return SLP_POLY_VERSION_MINOR; }
 
-int Platform::getBugFixVersion() { return 0; }
+int Platform::getBugFixVersion() { return SLP_POLY_VERSION_PATCH; }
 
 std::string Platform::getVersionStr() {
   std::ostringstream oss;

@@ -6,7 +6,8 @@ This document covers building, testing, code coverage, formatting, and repositor
 
 | Directory / File | Purpose |
 | --- | --- |
-| `MODULE.bazel`, `BUILD`, `.bazelrc`, `.bazelversion` | Root Bazel workspace configuration, Bzlmod dependencies (Boost 1.92.0, `yaml-cpp`, `cppenum`), and build configs |
+| `MODULE.bazel`, `BUILD`, `VERSION`, `.bazelrc`, `.bazelversion` | Root Bazel workspace configuration, SemVer source of truth (`VERSION`), Bzlmod dependencies (Boost 1.92.0, `yaml-cpp`, `cppenum`), and build configs |
+| `scripts/`, `.githooks/`, `.github/workflows/` | Version bumping/checking scripts, Git pre-commit hook, Jujutsu (`jj`) push gate, and GitHub Actions version check |
 | `src/main.cpp` | CLI entry point |
 | `src/context/maple/` | Flex/Bison lexer & parser for Maple-style SLP input files |
 | `src/eval/` | SLP bytecode compiler, bytecode evaluator, and univariate evaluator |
@@ -98,6 +99,45 @@ Formatting rules are defined in `.clang-format`. Install `clang-format` (e.g., `
 ```bash
 bazel run //:clang_format
 ```
+
+## Versioning, Git Hooks & Jujutsu (`jj`) Workflow
+
+The repository tracks its semantic version (`X.Y.Z`) in the root [`VERSION`](../VERSION) file and keeps it synchronized across:
+
+- **`VERSION`**: single source of truth.
+- **`MODULE.bazel`**: updated automatically by `./scripts/bump_version.sh` (or `jj bump`).
+- **C++ binary (`Platform::getVersionStr()`)**: generated directly from `//:VERSION` at build time via `//src/platform:version_hdr` (`Version.h`).
+- **GitHub Actions** (`.github/workflows/version-check.yml`): verifies sync and strict version increment on pushes and pull requests to `master`/`main`.
+
+### One-Time Local Setup
+
+Install the repository-tracked Git pre-commit hook (`core.hooksPath=.githooks`) and repo-local Jujutsu aliases (`jj bump`, `jj check-version`, `jj push`):
+
+```bash
+./scripts/install_git_hooks.sh
+```
+
+### Daily Usage
+
+- **Bump version** (defaults to `patch`, or pass `minor`, `major`, or an explicit `X.Y.Z`):
+  ```bash
+  jj bump              # or ./scripts/bump_version.sh [patch|minor|major|<X.Y.Z>]
+  ```
+- **Verify sync and increment**:
+  ```bash
+  jj check-version     # compares working tree against jj trunk()
+  ./scripts/check_version.sh --staged
+  ```
+- **Push with Jujutsu** (runs `check_version.sh` on every bookmark being pushed before `jj git push`):
+  ```bash
+  jj push
+  AUTO_BUMP_VERSION=1 jj push   # auto-bumps patch version if not yet incremented
+  ```
+- **Commit with Git** (enforced by `.githooks/pre-commit`):
+  ```bash
+  ./scripts/bump_version.sh patch && git add VERSION MODULE.bazel && git commit ...
+  AUTO_BUMP_VERSION=1 git commit ...   # auto-bumps and stages VERSION + MODULE.bazel
+  ```
 
 ## IDE Setup (CLion)
 

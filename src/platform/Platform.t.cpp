@@ -3,6 +3,7 @@
  */
 
 #include "platform/Platform.h"
+#include "platform/Version.h"
 
 #include <boost/test/unit_test.hpp>
 
@@ -11,10 +12,10 @@ BOOST_AUTO_TEST_SUITE(platform_suite)
 BOOST_AUTO_TEST_CASE(test_platform_info) {
   BOOST_CHECK_EQUAL(Platform::getApplicationName(), "slp-poly");
   BOOST_CHECK(!std::string(Platform::getApplicationDescription()).empty());
-  BOOST_CHECK_EQUAL(Platform::getMajorVersion(), 0);
-  BOOST_CHECK_EQUAL(Platform::getMinorVersion(), 1);
-  BOOST_CHECK_EQUAL(Platform::getBugFixVersion(), 0);
-  BOOST_CHECK_EQUAL(Platform::getVersionStr(), "0.1.0");
+  BOOST_CHECK_EQUAL(Platform::getMajorVersion(), SLP_POLY_VERSION_MAJOR);
+  BOOST_CHECK_EQUAL(Platform::getMinorVersion(), SLP_POLY_VERSION_MINOR);
+  BOOST_CHECK_EQUAL(Platform::getBugFixVersion(), SLP_POLY_VERSION_PATCH);
+  BOOST_CHECK_EQUAL(Platform::getVersionStr(), SLP_POLY_VERSION_STR);
 
   BOOST_CHECK(Platform::getCompilerVersion() > 0);
   BOOST_CHECK(!std::string(Platform::getCompilerName()).empty());
