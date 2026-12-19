@@ -84,55 +84,49 @@ class Interpolator {
       E& evaluator, boost::shared_ptr<algebra::PartialPolynomial<F> > ppol =
                         boost::shared_ptr<algebra::PartialPolynomial<F> >());
 
-  ~Interpolator() {}
-  /*
-    void setVarOrder(const eval::VarOrder& ord) {
-      std::vector<int> varPerm(nVars+1);
-      switch(ord) {
-        case InterpProfile::Prunning::NONE: {
-          varPerm.pop_back(); // Not homogenizing
-          for (int i = 0; i < nVars; ++i) { varPerm[i] = stats[i].varIdx;  }
-          break;
-        }
-        case InterpProfile::Prunning::ORIG_ORDER: {
-          varPerm[0] = nVars; // If homogenizing, hom var will be first
-          for (int i = 1; i <= nVars; ++i) { varPerm[i] = stats[i-1].varIdx;  }
-          break;
-        }
-        case InterpProfile::Prunning::MAX_LAST:{
-          varPerm[0] = nVars; // If homogenizing, hom var will be first
-          // find max deg idx and place it last
-          int maxDeg = 0; int maxIdx = -1; int i;
-          for (i = 0; i < nVars; ++i) {
-            if (maxDeg < stats[i-1].pol->getMaxDegree(0)) {
-              maxDeg = stats[i-1].pol->getMaxDegree(0);
-              maxIdx = i;
-            }
-          }
-          int skip = varPerm[nVars] = i; // Place it last
-          for (int i = 1; i < nVars; ++i) { // Copy remaining in the order
-    requested if (i==skip) continue; varPerm[i] = stats[i-1].varIdx;
-          }
-          break;
-        }
-        default: {
-          LERR_ << "Bad prunning option";
-          throw std::runtime_exception("Bad prunning option");
-        }
-      }
-      if (!evalPtr->swapInVariableOrder(&varPerm)) {
-        LERR_ << "Could not set variable order";
-      }
-    }
-    */
+  ~Interpolator() = default;
+
  private:
+  struct StageEntries {
+    std::vector<F> valsB;
+    std::vector<F> vanEntrySetB;
+    std::vector<F> vanEntryInvSetB;
+    std::vector<F> valsA;
+    std::vector<F> vanEntrySetA;
+    std::vector<F> vanEntryInvSetA;
+    std::vector<F> fixedVals;
+    std::vector<int> varIdxA;
+    std::vector<int> varIdxB;
+  };
+
   /**
-   * @brief Helper function to interpolate single variable
+   * @brief Helper function to merge two partial polynomials in one stage.
    */
   template <typename E>
   boost::shared_ptr<algebra::PartialPolynomial<F> > sparseInterpolateStage(
       E& evaluator, const algebra::PartialPolynomial<F>& polA,
       const algebra::PartialPolynomial<F>& polB);
+
+  void predictStageTiming(int nTermsA, int nTermsB) const;
+
+  void logMergeInputs(const algebra::PartialPolynomial<F>& ppolA,
+                      const algebra::PartialPolynomial<F>& ppolB) const;
+
+  StageEntries buildVandermondeEntries(
+      int nVars, const algebra::PartialPolynomial<F>& ppolA,
+      const algebra::PartialPolynomial<F>& ppolB) const;
+
+  template <typename E>
+  std::vector<F> solvePhaseA(E& evaluator, const algebra::Polynomial<F>& polA,
+                             int nTermsB, StageEntries& entries);
+
+  std::vector<F> transposeGrid(const std::vector<F>& coeffByB, int nTermsA,
+                               int nTermsB);
+
+  boost::shared_ptr<algebra::PartialPolynomial<F> > solvePhaseBAndAssemble(
+      int nVars, const algebra::PartialPolynomial<F>& ppolA,
+      const algebra::PartialPolynomial<F>& ppolB, const StageEntries& entries,
+      std::vector<F>& coeffAGrid);
 
   /**
    * @brief Estimates parallel wall-clock time from a single-threaded total

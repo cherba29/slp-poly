@@ -121,58 +121,78 @@ class Interpolation {
 #endif
 
   /**
-   * @brief Entry point to interpolation engine. This function instantiates
-   * the rest of templeted code dependend on field.
+   * @brief Entry point to interpolation engine. Instantiates and runs the
+   *        templated compilation, calibration, and interpolation pipeline.
    */
   template <typename F>
   int runWithField(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
                    util::MultiIndexMap* mmap) {
-    util::MultiIndexMap& m = *mmap;  // Reference is more convenient
+    util::MultiIndexMap& m = *mmap;
 
-    // == Collect statistics about this field =============
-    {
-      LAPP1_ << "Field element stack memory footprint is " << sizeof(F)
-             << " bytes.";
+    recordFieldMetadata<F>(m);
+    const typename F::ubase_type seed = initRandomSeed<F>(m);
 
-      m["field"]["name"] = F::getName();
-      m["field"]["sizeof"] = sizeof(F);
-      LAPP2_ << "Field has " << std::fixed << std::setprecision(2)
-             << F::getSize() << " or ~2^"
-             << log(static_cast<long double>(F::getSize())) / log(2.0L)
-             << " number of elements";
-      m["field"]["size"] = F::getSize();
-
-      unsigned int order = math::field::getFourierOrder<F>();
-
-      LAPP_ << "Field Fourier order " << order;
-      m["field"]["fourier_order"] = order;
+    boost::shared_ptr<eval::Evaluator<F> > evalPtr =
+        compileEvaluator<F>(ctxtPtr, m);
+    if (!evalPtr) {
+      return 1;
     }
 
-    // == Set random Seed =================================
-    typename F::ubase_type seed;
-    {
-      if (interpProfile_->getRandomSeed()) {
-        seed = *(interpProfile_->getRandomSeed());
-      } else {
-        seed = static_cast<typename F::ubase_type>(std::time(0));
-      }
-      math::random<typename F::ubase_type>::setSeed(seed);
-      LAPP1_ << "Set random seed to " << seed;
-      m["seed"] = seed;
-    }
+    boost::shared_ptr<complexity::PerfRegistry> perfRegistry =
+        calibrateBenchmarks<F>(*evalPtr, m);
 
-    // == Compile input into black box evaluator ==========
+    executeInterpolation<F>(*evalPtr, perfRegistry,
+                            static_cast<uint64_t>(seed), m);
+    return 0;
+  }
+
+  int run(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
+          util::MultiIndexMap* m);
+
+ private:
+  template <typename F>
+  void recordFieldMetadata(util::MultiIndexMap& m) const {
+    LAPP1_ << "Field element stack memory footprint is " << sizeof(F)
+           << " bytes.";
+    m["field"]["name"] = F::getName();
+    m["field"]["sizeof"] = sizeof(F);
+    LAPP2_ << "Field has " << std::fixed << std::setprecision(2) << F::getSize()
+           << " or ~2^"
+           << log(static_cast<long double>(F::getSize())) / log(2.0L)
+           << " number of elements";
+    m["field"]["size"] = F::getSize();
+
+    const unsigned int order = math::field::getFourierOrder<F>();
+    LAPP_ << "Field Fourier order " << order;
+    m["field"]["fourier_order"] = order;
+  }
+
+  template <typename F>
+  typename F::ubase_type initRandomSeed(util::MultiIndexMap& m) const {
+    typename F::ubase_type seed =
+        interpProfile_->getRandomSeed()
+            ? *(interpProfile_->getRandomSeed())
+            : static_cast<typename F::ubase_type>(std::time(0));
+    math::random<typename F::ubase_type>::setSeed(seed);
+    LAPP1_ << "Set random seed to " << seed;
+    m["seed"] = seed;
+    return seed;
+  }
+
+  template <typename F>
+  boost::shared_ptr<eval::Evaluator<F> > compileEvaluator(
+      const boost::shared_ptr<context::InterpContext>& ctxtPtr,
+      util::MultiIndexMap& m) const {
     LAPP1_ << "Compiling statements into bytecode...";
 
     eval::CodeGenerator<F> cg(ctxtPtr);
     boost::shared_ptr<eval::Evaluator<F> > evalPtr = cg.getEvaluator();
     if (!evalPtr) {
       LERR_ << "Not able to build evaluator from parsed in context";
-      return 1;
+      return evalPtr;
     }
     eval::Evaluator<F>& bbeval = *evalPtr;
 
-    // -- Write out black box to a file -------------------
     const boost::optional<std::string>& asmFileName =
         interpProfile_->getAsmFileName();
     if (asmFileName) {
@@ -180,9 +200,8 @@ class Interpolation {
       std::ofstream ofile(asmFileName->c_str(), std::ios::out);
       if (ofile.fail()) {
         LERR_ << "Error opening file '" << *(asmFileName) << "' for writing.";
-        return 1;
+        return boost::shared_ptr<eval::Evaluator<F> >();
       }
-      // Trace evaluator writing output to a file
       eval::InstructionPrinter ip(ofile, bbeval.getAnnotation());
       bbeval.traceWith(ip);
       ofile.close();
@@ -190,17 +209,16 @@ class Interpolation {
       LAPP2_ << "No assembly file specified, skipping bytecode dump.";
     }
 
-    // -- Collect some statistics about black box ---------
     eval::InstructionCounter<F> counter;
     bbeval.traceWith(counter);
 
     util::MultiIndexMap& vm = m["evaluator"]["instructions"];
-    int totNumInstr = bbeval.getCodeSize();
+    const int totNumInstr = bbeval.getCodeSize();
     LAPP2_ << "Instructions used by the evaluator (total " << totNumInstr
            << "):";
     for (int i = 0; i < eval::InstructionEnum::NUM_ENUMS; ++i) {
       eval::InstructionEnum instrType(i);
-      int count = counter.getCount(instrType);
+      const int count = counter.getCount(instrType);
       if (count > 0) {
         util::MultiIndexMap minstr;
         minstr["name"] = instrType;
@@ -214,7 +232,7 @@ class Interpolation {
       }
     }
 
-    int nVars = bbeval.getNumberOfVariables();
+    const int nVars = bbeval.getNumberOfVariables();
     m["evaluator"]["variable"]["unbounded"] = nVars;
     LAPP1_ << "Number of unbound variables is " << nVars;
     LAPP2_ << "Data block size is " << bbeval.getDataSize();
@@ -223,157 +241,93 @@ class Interpolation {
     m["evaluator"]["codesize"] = bbeval.getCodeSize();
 
     LAPP1_ << "Checking if interpolant is identically zero ...";
-    {  // -- check if evaluator is identically zero --------
-      const int NUM_CHECK_FOR_ZERO = 100;
-      boost::shared_ptr<F> pointSet(F::alloc(nVars), F::dealloc);
-      int check;
-      for (check = 0; check < NUM_CHECK_FOR_ZERO; ++check) {
-        for (int i = 0; i < nVars; ++i) {
-          pointSet.get()[i].setTo(math::primes[check * nVars + i]);
-        }
-        F result = bbeval(pointSet.get());
-        if (!result.template is<0>()) break;
+    const int kNumZeroChecks = 100;
+    std::vector<F> pointSet(nVars);
+    int check = 0;
+    for (; check < kNumZeroChecks; ++check) {
+      for (int i = 0; i < nVars; ++i) {
+        pointSet[i].setTo(math::primes[check * nVars + i]);
       }
-      if (check >= NUM_CHECK_FOR_ZERO) {
-        std::ostringstream oss;
-        oss << "The input evaluates to zero (" << NUM_CHECK_FOR_ZERO
-            << " times check). Exiting...";
-        LERR_ << oss.str();
-        throw std::runtime_error(oss.str());
+      if (!bbeval(pointSet.data()).template is<0>()) break;
+    }
+    if (check >= kNumZeroChecks) {
+      std::ostringstream oss;
+      oss << "The input evaluates to zero (" << kNumZeroChecks
+          << " times check). Exiting...";
+      LERR_ << oss.str();
+      throw std::runtime_error(oss.str());
+    }
+    LAPP1_ << "  no. Found non zero point on try " << (check + 1);
+
+    return evalPtr;
+  }
+
+  template <typename F>
+  boost::shared_ptr<complexity::PerfRegistry> calibrateBenchmarks(
+      eval::Evaluator<F>& bbeval, util::MultiIndexMap& m) const {
+    using namespace complexity;
+    boost::shared_ptr<PerfRegistry> perfRegistry(new PerfRegistry());
+    perfRegistry->registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
+    perfRegistry->registerAlg<BigOQuadEquation>(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
+    perfRegistry->registerAlg<BigONLogN2Equation>(
+        AlgEnum::VAL_OF_VAND_FFT_SETUP);
+    perfRegistry->registerAlg<BigONLogN2Equation>(
+        AlgEnum::VAL_OF_VAND_FFT_SOLVE);
+    perfRegistry->registerAlg<BigOLinearEquation>(AlgEnum::VAL_OF_EVAL);
+
+    const double kBenchTimeLimit = 5.0;
+    const unsigned int kBenchPrecisionDigits = 6;
+    // Use a 1-thread pool for per-core complexity calibration so QUAD vs FFT
+    // crossover equations are apples-to-apples during Option 1 batch solves
+    // and avoid threshold kinks in Estimator regression.
+    util::ThreadPool seqBenchPool(1);
+
+    auto runBench = [&](AlgEnum algEnum, const char* algKey,
+                        const TestFunction& fn, util::MultiIndexMap& outNode) {
+      LAPP1_ << "Benchmarking " << algEnum << " for up to " << kBenchTimeLimit
+             << " sec (target " << kBenchPrecisionDigits << " digits precision)";
+      perfRegistry->exercise(algKey, fn, kBenchTimeLimit,
+                             kBenchPrecisionDigits);
+      const Equation* eq = perfRegistry->getEquation(algKey);
+      if (eq) {
+        LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
+               << " digits precision)";
+        outNode = *eq;
       } else {
-        LAPP1_ << "  no. Found non zero point on try " << (check + 1);
+        LWRN_ << "  equation NULL";
+        outNode = "NULL";
       }
-    }
-    // == Benchmark main used algorithms ==================
-    boost::shared_ptr<complexity::PerfRegistry> perfRegistry(
-        new complexity::PerfRegistry());
-    {
-      using namespace complexity;
-      perfRegistry->registerAlg<BigOQuadEquation>(
-          AlgEnum::VAL_OF_VAND_QUAD_SETUP);
-      perfRegistry->registerAlg<BigOQuadEquation>(
-          AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
+    };
 
-      perfRegistry->registerAlg<BigONLogN2Equation>(
-          AlgEnum::VAL_OF_VAND_FFT_SETUP);
-      perfRegistry->registerAlg<BigONLogN2Equation>(
-          AlgEnum::VAL_OF_VAND_FFT_SOLVE);
+    runBench(AlgEnum::VAND_QUAD_SETUP, AlgEnum::VAL_OF_VAND_QUAD_SETUP,
+             operation::vandermonde::QuadSetup<F>(&seqBenchPool),
+             m["vandermonde"]["quad"]["setup"]["speed"]["equation"]);
+    runBench(AlgEnum::VAND_QUAD_SOLVE, AlgEnum::VAL_OF_VAND_QUAD_SOLVE,
+             operation::vandermonde::QuadSolve<F>(&seqBenchPool),
+             m["vandermonde"]["quad"]["solve"]["speed"]["equation"]);
+    runBench(AlgEnum::VAND_FFT_SETUP, AlgEnum::VAL_OF_VAND_FFT_SETUP,
+             operation::vandermonde::FFTSetup<F>(&seqBenchPool),
+             m["vandermonde"]["fft"]["setup"]["speed"]["equation"]);
+    runBench(AlgEnum::VAND_FFT_SOLVE, AlgEnum::VAL_OF_VAND_FFT_SOLVE,
+             operation::vandermonde::FFTSolve<F>(&seqBenchPool),
+             m["vandermonde"]["fft"]["solve"]["speed"]["equation"]);
+    runBench(AlgEnum::EVAL, AlgEnum::VAL_OF_EVAL,
+             operation::eval::Evaluator<F>(bbeval),
+             m["evaluator"]["speed"]["equation"]);
 
-      perfRegistry->registerAlg<BigOLinearEquation>(AlgEnum::VAL_OF_EVAL);
+    return perfRegistry;
+  }
 
-      const double BENCHMARK_TIME_LIMIT = 5.0;
-      const unsigned int BENCHMARK_PRECISION_DIGITS = 6;
-      // Use a 1-thread pool for per-core complexity calibration so QUAD vs FFT
-      // crossover equations are apples-to-apples during Option 1 batch solves
-      // and avoid threshold kinks in Estimator regression.
-      util::ThreadPool seqBenchPool(1);
-      {
-        LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SETUP << " for up to "
-               << BENCHMARK_TIME_LIMIT << " sec (target "
-               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        perfRegistry->exercise(AlgEnum::VAL_OF_VAND_QUAD_SETUP,
-                               operation::vandermonde::QuadSetup<F>(
-                                   &seqBenchPool),
-                               BENCHMARK_TIME_LIMIT,
-                               BENCHMARK_PRECISION_DIGITS);
-        const complexity::Equation* eq =
-            perfRegistry->getEquation(AlgEnum::VAL_OF_VAND_QUAD_SETUP);
-        if (eq) {
-          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
-                 << " digits precision)";
-          m["vandermonde"]["quad"]["setup"]["speed"]["equation"] = *eq;
-        } else {
-          LWRN_ << "  equation NULL";
-          m["vandermonde"]["quad"]["setup"]["speed"]["equation"] = "NULL";
-        }
-      }
-      {
-        LAPP1_ << "Benchmarking " << AlgEnum::VAND_QUAD_SOLVE << " for up to "
-               << BENCHMARK_TIME_LIMIT << " sec (target "
-               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        perfRegistry->exercise(AlgEnum::VAL_OF_VAND_QUAD_SOLVE,
-                               operation::vandermonde::QuadSolve<F>(
-                                   &seqBenchPool),
-                               BENCHMARK_TIME_LIMIT,
-                               BENCHMARK_PRECISION_DIGITS);
-        const complexity::Equation* eq =
-            perfRegistry->getEquation(AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
-        if (eq) {
-          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
-                 << " digits precision)";
-          m["vandermonde"]["quad"]["solve"]["speed"]["equation"] = *eq;
-        } else {
-          LWRN_ << "  equation NULL";
-          m["vandermonde"]["quad"]["solve"]["speed"]["equation"] = "NULL";
-        }
-      }
-      {
-        LAPP1_ << "Benchmarking " << AlgEnum::VAND_FFT_SETUP << " for up to "
-               << BENCHMARK_TIME_LIMIT << " sec (target "
-               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        perfRegistry->exercise(AlgEnum::VAL_OF_VAND_FFT_SETUP,
-                               operation::vandermonde::FFTSetup<F>(
-                                   &seqBenchPool),
-                               BENCHMARK_TIME_LIMIT,
-                               BENCHMARK_PRECISION_DIGITS);
-        const complexity::Equation* eq =
-            perfRegistry->getEquation(AlgEnum::VAL_OF_VAND_FFT_SETUP);
-        if (eq) {
-          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
-                 << " digits precision)";
-          m["vandermonde"]["fft"]["setup"]["speed"]["equation"] = *eq;
-        } else {
-          LWRN_ << "  equation NULL";
-          m["vandermonde"]["fft"]["setup"]["speed"]["equation"] = "NULL";
-        }
-      }
-      {
-        LAPP1_ << "Benchmarking " << AlgEnum::VAND_FFT_SOLVE << " for up to "
-               << BENCHMARK_TIME_LIMIT << " sec (target "
-               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        perfRegistry->exercise(AlgEnum::VAL_OF_VAND_FFT_SOLVE,
-                               operation::vandermonde::FFTSolve<F>(
-                                   &seqBenchPool),
-                               BENCHMARK_TIME_LIMIT,
-                               BENCHMARK_PRECISION_DIGITS);
-        const complexity::Equation* eq =
-            perfRegistry->getEquation(AlgEnum::VAL_OF_VAND_FFT_SOLVE);
-        if (eq) {
-          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
-                 << " digits precision)";
-          m["vandermonde"]["fft"]["solve"]["speed"]["equation"] = *eq;
-        } else {
-          LWRN_ << "  equation NULL";
-          m["vandermonde"]["fft"]["solve"]["speed"]["equation"] = "NULL";
-        }
-      }
-      {
-        LAPP1_ << "Benchmarking " << AlgEnum::EVAL << " for up to "
-               << BENCHMARK_TIME_LIMIT << " sec (target "
-               << BENCHMARK_PRECISION_DIGITS << " digits precision)";
-        perfRegistry->exercise(AlgEnum::VAL_OF_EVAL,
-                               operation::eval::Evaluator<F>(bbeval),
-                               BENCHMARK_TIME_LIMIT,
-                               BENCHMARK_PRECISION_DIGITS);
-        const complexity::Equation* eq =
-            perfRegistry->getEquation(AlgEnum::VAL_OF_EVAL);
-        if (eq) {
-          LAPP1_ << "  equation " << *eq << " (" << eq->getPrecisionDigits()
-                 << " digits precision)";
-          m["evaluator"]["speed"]["equation"] = *eq;
-        } else {
-          LWRN_ << "  equation NULL";
-          m["evaluator"]["speed"]["equation"] = "NULL";
-        }
-      }
-    }
-
-    // == Create and run interpolator on black box ========
+  template <typename F>
+  void executeInterpolation(
+      eval::Evaluator<F>& bbeval,
+      const boost::shared_ptr<complexity::PerfRegistry>& perfRegistry,
+      uint64_t seed, util::MultiIndexMap& m) {
     interp::Interpolator<F> interp(
         getVandermondeFactory<F>(perfRegistry), getInterpPolynomialOrder<F>(),
         interpProfile_->getPrunningChoice(), interpProfile_->getVerifyStage(),
         interpProfile_->getVerifyFinal(), interpProfile_->getNumThreads(),
-        perfRegistry, static_cast<uint64_t>(seed));
+        perfRegistry, seed);
 
     if (interp.getNumThreads() > 1u) {
       const double speedup = interp.calibrateParallelSpeedup();
@@ -387,18 +341,16 @@ class Interpolation {
     }
     m["threads"] = interp.getNumThreads();
     LAPP1_ << "--- Interpolating ---";
-    // Interpolate the evaluator
+
     boost::shared_ptr<algebra::Polynomial<F> const> pol =
         interp.template interpolate<eval::Evaluator<F> >(bbeval);
 
     LAPP_ << "Final polynomial has " << pol->getNumberOfTerms() << " term(s)";
     m["result"]["nterms"] = pol->getNumberOfTerms();
     m["result"]["polynomial"] = *pol;
-    return 0;
   }
 
-  int run(const boost::shared_ptr<context::InterpContext>& ctxtPtr,
-          util::MultiIndexMap* m);
+ public:
 
   /**
    * @brief Return polynomial ordering functor

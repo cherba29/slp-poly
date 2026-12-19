@@ -104,7 +104,7 @@ template <typename F>
 __forceinline void det(F* dest, F* first, int size) {
 #define ent(i, j) (*(first + ((i) * (size) + (j))))
   int i, j, k, idxNonZero;
-  F sum, div;
+  F sum;
   dest->template setTo<1>();
   for (j = 0; j < size; j++) {
     for (i = 0; i < j; i++) {
@@ -150,7 +150,7 @@ __forceinline void det2p(F* dest, F* first, int size) {
   int twoPow = math::intlog(size);
 #define ent(i, j) (*(first + ((i << twoPow) + (j))))
   int i, j, k, idxNonZero;
-  F sum, div;
+  F sum;
   dest->template setTo<1>();
   for (j = 0; j < size; ++j) {
     for (i = 0; i < j; ++i) {

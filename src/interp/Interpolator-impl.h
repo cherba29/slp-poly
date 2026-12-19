@@ -241,17 +241,11 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
     maxNTerms *= (varMaxDegrees[i] + 1);
   }
   LAPP_ << "Maximum number of terms is: " << maxNTerms;
-  //  LAPP_ << "  can be solved directly in dense mode in "
-  //        << util::formatSecs(this->vf_->getPredictedTime(maxNTerms));
-  //  LAPP_ << "  can be solved directly in dense mode in "
-  //        << util::formatSecs(complexity::Perf::predicted(
-  //            "VandSolve",maxNTerms,1));
 
-  // Use random/(or better picked primes) non-zero points for evaluation
-  // all vars are fixed at these values except one
+  // Use prime non-zero points for evaluation; all vars are fixed at these
+  // values except one during univariate interpolation.
   std::vector<F> evalPoints(nVars);
   for (int i = 0; i < nVars; ++i) {
-    // evalPoints[i].invertableRandom();
     evalPoints[i].setTo(math::primes[i]);
     LDBG_ << "Random evaluation point " << i << ". "
           << evaluator.getAnnotation().getDataName(i) << " = " << evalPoints[i];
@@ -445,38 +439,7 @@ boost::shared_ptr<algebra::Polynomial<F> const> Interpolator<F>::interpolate(
 }
 
 template <typename F>
-template <typename E>
-boost::shared_ptr<algebra::PartialPolynomial<F> >
-Interpolator<F>::sparseInterpolateStage(
-    E& evaluator, const algebra::PartialPolynomial<F>& ppolA,
-    const algebra::PartialPolynomial<F>& ppolB) {
-  // Extract important parameters
-  const algebra::Polynomial<F>& polA = *(ppolA.getPolynomial());
-  const algebra::Polynomial<F>& polB = *(ppolB.getPolynomial());
-
-  int nVars = evaluator.getNumberOfVariables();
-  int nTermsA = polA.getNumberOfTerms();
-  int nTermsB = polB.getNumberOfTerms();
-
-  int nVarsA = polA.getNumberOfVariables();
-  int nVarsB = polB.getNumberOfVariables();
-
-  std::ostringstream polAIdxStr;
-  for (int i = 0; i < nVarsA; i++) {
-    if (i) {
-      polAIdxStr << ",";
-    }
-    polAIdxStr << ppolA.getVarIdx(i);
-  }
-  std::ostringstream polBIdxStr;
-  for (int i = 0; i < nVarsB; i++) {
-    if (i) {
-      polBIdxStr << ",";
-    }
-    polBIdxStr << ppolB.getVarIdx(i);
-  }
-  boost::timer::cpu_timer tm;
-
+void Interpolator<F>::predictStageTiming(int nTermsA, int nTermsB) const {
   const unsigned int nSolvesAPred =
       (nTermsB > 1) ? static_cast<unsigned int>(nTermsB - 1) : 0u;
   const unsigned int nSolvesBPred =
@@ -492,7 +455,7 @@ Interpolator<F>::sparseInterpolateStage(
   };
 
   const char* firstAlgCStr = vf_->getAlgName(nTermsA, nTermsB - 1);
-  std::string firstAlgName = firstAlgCStr ? firstAlgCStr : "";
+  const std::string firstAlgName = firstAlgCStr ? firstAlgCStr : "";
   const bool firstIsQuad =
       (firstAlgName == complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
   const std::string firstSetupName =
@@ -524,7 +487,7 @@ Interpolator<F>::sparseInterpolateStage(
   }
 
   const char* secondAlgCStr = vf_->getAlgName(nTermsB, nTermsA);
-  std::string secondAlgName = secondAlgCStr ? secondAlgCStr : "";
+  const std::string secondAlgName = secondAlgCStr ? secondAlgCStr : "";
   const bool secondIsQuad =
       (secondAlgName == complexity::AlgEnum::VAL_OF_VAND_QUAD_SOLVE);
   const std::string secondSetupName =
@@ -560,8 +523,7 @@ Interpolator<F>::sparseInterpolateStage(
       static_cast<uint64_t>(nTermsA) * static_cast<uint64_t>(nSolvesAPred);
   const double evalSeq =
       predictSeq(complexity::AlgEnum::VAL_OF_EVAL, nTermsA, nTermsB - 1);
-  const double evalTime =
-      predictParallelWallTime(evalSeq, nSolvesAPred, true);
+  const double evalTime = predictParallelWallTime(evalSeq, nSolvesAPred, true);
 
   if (isParallel) {
     LAPP1_ << "  Will be evaluating black box " << totalEvals
@@ -584,113 +546,140 @@ Interpolator<F>::sparseInterpolateStage(
     LAPP1_ << "Total predicted time for the stage "
            << (firstAlgTime + secondAlgTime + evalTime);
   }
+}
 
-  LAPP1_ << "  polA terms: " << nTermsA << " variables: (" << nVarsA << "): ["
-         << polA.getShortName() << "]";
+template <typename F>
+void Interpolator<F>::logMergeInputs(
+    const algebra::PartialPolynomial<F>& ppolA,
+    const algebra::PartialPolynomial<F>& ppolB) const {
+  const algebra::Polynomial<F>& polA = *(ppolA.getPolynomial());
+  const algebra::Polynomial<F>& polB = *(ppolB.getPolynomial());
+  const int nVarsA = polA.getNumberOfVariables();
+  const int nVarsB = polB.getNumberOfVariables();
+
+  std::ostringstream polAIdxStr;
+  for (int i = 0; i < nVarsA; ++i) {
+    if (i) polAIdxStr << ",";
+    polAIdxStr << ppolA.getVarIdx(i);
+  }
+  std::ostringstream polBIdxStr;
+  for (int i = 0; i < nVarsB; ++i) {
+    if (i) polBIdxStr << ",";
+    polBIdxStr << ppolB.getVarIdx(i);
+  }
+
+  LAPP1_ << "  polA terms: " << polA.getNumberOfTerms() << " variables: ("
+         << nVarsA << "): [" << polA.getShortName() << "]";
   LAPP2_ << "     indexes: [" << polAIdxStr.str() << "]";
-  LAPP1_ << "  polB terms: " << nTermsB << " variables: (" << nVarsB << "): ["
-         << polB.getShortName() << "]";
+  LAPP1_ << "  polB terms: " << polB.getNumberOfTerms() << " variables: ("
+         << nVarsB << "): [" << polB.getShortName() << "]";
   LAPP2_ << "     indexes: [" << polBIdxStr.str() << "]";
+}
 
-  // Allocate exact-sized 2D grid (nTermsB x nTermsA) in row-major order by tB
-  // so Phase 1 writes unit-stride rows with zero false sharing, then transpose
-  // in cache-blocked tiles into (nTermsA x nTermsB) for unit-stride Phase 2
-  // reads while freeing the Phase 1 buffer before allocating the merged poly.
+template <typename F>
+typename Interpolator<F>::StageEntries Interpolator<F>::buildVandermondeEntries(
+    int nVars, const algebra::PartialPolynomial<F>& ppolA,
+    const algebra::PartialPolynomial<F>& ppolB) const {
+  const algebra::Polynomial<F>& polA = *(ppolA.getPolynomial());
+  const algebra::Polynomial<F>& polB = *(ppolB.getPolynomial());
+  const int nTermsA = polA.getNumberOfTerms();
+  const int nTermsB = polB.getNumberOfTerms();
+  const int nVarsA = polA.getNumberOfVariables();
+  const int nVarsB = polB.getNumberOfVariables();
+
+  StageEntries entries;
+
+  // Exact-sized table (nTermsB x nVarsB) holding powers of polB's variables:
+  // valsB[tB * nVarsB + j] = base[j]^(tB + 1).
+  const size_t valsBSize =
+      static_cast<size_t>(nTermsB) * static_cast<size_t>(nVarsB);
+  LDBG_ << "Allocating memory for " << valsBSize << " field elements";
+  entries.valsB.resize(valsBSize);
+  if (nTermsB > 0) {
+    for (int j = 0; j < nVarsB; ++j) {
+      entries.valsB[static_cast<size_t>(j)] =
+          ppolA.getFixedVal(ppolB.getVarIdx(j));
+    }
+    for (int tB = 1; tB < nTermsB; ++tB) {
+      const F* prevRow =
+          entries.valsB.data() + static_cast<size_t>(tB - 1) * nVarsB;
+      F* curRow = entries.valsB.data() + static_cast<size_t>(tB) * nVarsB;
+      for (int j = 0; j < nVarsB; ++j) {
+        curRow[j] = prevRow[j] * entries.valsB[static_cast<size_t>(j)];
+      }
+    }
+  }
+
+  // Vandermonde matrix entries and their inverses for polB.
+  LDBG_ << "Allocating memory for " << (static_cast<size_t>(nTermsB) * 2u)
+        << " Vandermonde Matrix Entries";
+  entries.vanEntrySetB.resize(nTermsB);
+  entries.vanEntryInvSetB.resize(nTermsB);
+  for (int tB = 0; tB < nTermsB; ++tB) {
+    entries.vanEntrySetB[tB] = polB.monValue(tB, entries.valsB.data());
+    entries.vanEntryInvSetB[tB] = entries.vanEntrySetB[tB].getInverse();
+  }
+
+  // Vandermonde matrix entries and their inverses for polA (prime base points).
+  entries.valsA.resize(nVarsA);
+  for (int i = 0; i < nVarsA; ++i) {
+    entries.valsA[i] = F(math::primes[nVars + i]);
+  }
+  LDBG_ << "Allocating memory for " << (static_cast<size_t>(nTermsA) * 2u)
+        << " vandermonde matrix entries";
+  entries.vanEntrySetA.resize(nTermsA);
+  entries.vanEntryInvSetA.resize(nTermsA);
+  for (int tA = 0; tA < nTermsA; ++tA) {
+    entries.vanEntrySetA[tA] = polA.monValue(tA, entries.valsA.data());
+    entries.vanEntryInvSetA[tA] = entries.vanEntrySetA[tA].getInverse();
+  }
+
+  // Snapshot fixed values and variable index mappings for lock-free workers.
+  entries.fixedVals.resize(nVars);
+  for (int i = 0; i < nVars; ++i) {
+    entries.fixedVals[i] = ppolA.getFixedVal(i);
+  }
+  entries.varIdxA.resize(nVarsA);
+  for (int i = 0; i < nVarsA; ++i) {
+    entries.varIdxA[i] = ppolA.getVarIdx(i);
+  }
+  entries.varIdxB.resize(nVarsB);
+  for (int j = 0; j < nVarsB; ++j) {
+    entries.varIdxB[j] = ppolB.getVarIdx(j);
+  }
+
+  return entries;
+}
+
+template <typename F>
+template <typename E>
+std::vector<F> Interpolator<F>::solvePhaseA(E& evaluator,
+                                            const algebra::Polynomial<F>& polA,
+                                            int nTermsB,
+                                            StageEntries& entries) {
+  const int nVars = evaluator.getNumberOfVariables();
+  const int nTermsA = polA.getNumberOfTerms();
+  const int nVarsA = polA.getNumberOfVariables();
+  const int nVarsB = static_cast<int>(entries.varIdxB.size());
+
   const size_t gridSize =
       static_cast<size_t>(nTermsA) * static_cast<size_t>(nTermsB);
   LDBG_ << "Allocating memory " << gridSize << " element coefficient grid";
   std::vector<F> coeffByB(gridSize);
 
-  // Setup exact-sized table (nTermsB x nVarsB) where polA is evaluated at
-  // successive powers of variables in polB: valsB[tB * nVarsB + j] = base[j]^(tB+1).
-  const size_t valsBSize =
-      static_cast<size_t>(nTermsB) * static_cast<size_t>(nVarsB);
-  LDBG_ << "Allocating memory for " << valsBSize << " field elements";
-  std::vector<F> valsB(valsBSize);
-
-  // Fill in initial values since first coefficients are already computed
-  // (part of the input).
+  // Row 0 (tB == 0) is already known from the input polynomial polA.
   if (nTermsB > 0) {
-    for (int j = 0; j < nVarsB; ++j) {
-      valsB[static_cast<size_t>(j)] = ppolA.getFixedVal(ppolB.getVarIdx(j));
-    }
-    // First set of coeffs (tB == 0) is already evaluated (part of the input).
     for (int tA = 0; tA < nTermsA; ++tA) {
       coeffByB[static_cast<size_t>(tA)] = polA.getCoeff(tA);
     }
   }
 
-  // Compute remaining by solving Vandermonde systems.
-  LDBG_ << "Allocating memory for " << (static_cast<size_t>(nTermsB) * 2u)
-        << " Vandermonde Matrix Entries";
-  std::vector<F> vanEntrySetB(nTermsB);
-  std::vector<F> vanEntryInvSetB(nTermsB);
-
-  // Precompute all powers where polA will be evaluated at, later used
-  // to interpolate copies of polB. valsB[tB, j] = orig[j]^(tB + 1),
-  // where orig was the fixed val in polA.
-  for (int tB = 1; tB < nTermsB; ++tB) {
-    const F* prevRow = valsB.data() + static_cast<size_t>(tB - 1) * nVarsB;
-    F* curRow = valsB.data() + static_cast<size_t>(tB) * nVarsB;
-    for (int j = 0; j < nVarsB; ++j) {
-      curRow[j] = prevRow[j] * valsB[static_cast<size_t>(j)];
-    }
-  }
-  for (int tB = 0; tB < nTermsB; ++tB) {
-    vanEntrySetB[tB] = polB.monValue(tB, valsB.data());
-    // Precompute inverses, as solution will need to be divided
-    // because starting evaluation points are not 1 (to improve randomization).
-    vanEntryInvSetB[tB] = vanEntrySetB[tB].getInverse();
-  }
-
-  // Compute Vandermonde entries for polA.
-  std::vector<F> valsA(nVarsA);
-
-  // Initialize eval points v to be primes.
-  // Evaluator will be evaluated at v^k for increasing values of k.
-  for (int i = 0; i < nVarsA; i++) {
-    valsA[i] = F(math::primes[nVars + i]);
-  }
-  LDBG_ << "Allocating memory for " << (static_cast<size_t>(nTermsA) * 2u)
-        << " vandermonde matrix entries";
-  std::vector<F> vanEntrySetA(nTermsA);
-  std::vector<F> vanEntryInvSetA(nTermsA);
-
-  // Evaluate skeleton of first polynomial on chosen primes.
-  for (int tA = 0; tA < nTermsA; ++tA) {
-    vanEntrySetA[tA] = polA.monValue(tA, valsA.data());
-    // Precompute inverses, as solution will need to be divided
-    // because starting evaluation points are not 1 (to improve randomization).
-    vanEntryInvSetA[tA] = vanEntrySetA[tA].getInverse();
-  }
-  // Build Vandermonde solver to be used on Vandermonde matrices of this
-  // size with these entries (pass actual solve count so BEST matches prediction).
   LAPP1_ << "Building Vandermonde Solver of size " << nTermsA;
-  boost::shared_ptr<math::vandermonde::Solver<F> > vSolverA =
-      vf_->newSolver(nTermsA, vanEntrySetA.data(), nTermsB - 1, &pool_);
+  boost::shared_ptr<math::vandermonde::Solver<F> > vSolverA = vf_->newSolver(
+      nTermsA, entries.vanEntrySetA.data(), nTermsB - 1, &pool_);
 
-  // Remaining variables are held constant.
-  std::vector<F> fixedVals(nVars);
-  for (int i = 0; i < nVars; i++) {
-    fixedVals[i] = ppolA.getFixedVal(i);
-  }
-
-  // Precompute variable index mappings once so worker threads read compact
-  // contiguous arrays instead of traversing PartialPolynomial accessors.
-  std::vector<int> varIdxA(nVarsA);
-  for (int i = 0; i < nVarsA; ++i) {
-    varIdxA[i] = ppolA.getVarIdx(i);
-  }
-  std::vector<int> varIdxB(nVarsB);
-  for (int j = 0; j < nVarsB; ++j) {
-    varIdxB[j] = ppolB.getVarIdx(j);
-  }
-
-  // Phase 1: solve (nTermsB - 1) independent nTermsA x nTermsA Vandermonde
-  // systems (each preceded by nTermsA black-box evaluations). Each worker
-  // allocates its own pointSet, evaluator scratch, and solve buffers once and
-  // grabs chunks of tB dynamically; each tB writes a contiguous row of
-  // coeffByB[tB * nTermsA .. (tB + 1) * nTermsA).
+  // Solve (nTermsB - 1) independent nTermsA x nTermsA Vandermonde systems in
+  // parallel; each tB writes a unit-stride row of coeffByB.
   const int nSolvesA = (nTermsB > 1) ? (nTermsB - 1) : 0;
   LAPP1_ << "  solving " << std::setw(5) << std::right << nSolvesA
          << " vandermonde systems of size " << nTermsA << "x" << nTermsA
@@ -701,8 +690,6 @@ Interpolator<F>::sparseInterpolateStage(
     const int evalDataSize = evaluator.getDataSize();
     const unsigned int maxWorkersA = static_cast<unsigned int>(nSolvesA);
     const unsigned int activeWorkersA = std::min(pool_.size(), maxWorkersA);
-    // Target ~4 chunks per worker (capped at 16) for dynamic load balance
-    // while keeping adjacent row writes grouped per thread.
     const int chunkB = static_cast<int>(std::max<unsigned int>(
         1u, std::min<unsigned int>(
                 16u, static_cast<unsigned int>(nSolvesA) /
@@ -710,7 +697,7 @@ Interpolator<F>::sparseInterpolateStage(
     std::atomic<int> nextTB(1);
 
     pool_.parallelRun(maxWorkersA, [&](unsigned int /*workerId*/) {
-      std::vector<F> localPointSet(fixedVals);
+      std::vector<F> localPointSet(entries.fixedVals);
       std::vector<F> localEvalScratch(evalDataSize);
       std::vector<F> localVanValueSetA(nTermsA);
       std::vector<F> localVanCoeffSetA(nTermsA);
@@ -722,110 +709,117 @@ Interpolator<F>::sparseInterpolateStage(
         }
         const int tBEnd = std::min(tBStart + chunkB, nTermsB);
         for (int tB = tBStart; tB < tBEnd; ++tB) {
-          // Select next value for variables in B
           const F* valsBRow =
-              valsB.data() + static_cast<size_t>(tB) * nVarsB;
+              entries.valsB.data() + static_cast<size_t>(tB) * nVarsB;
           for (int j = 0; j < nVarsB; ++j) {
-            localPointSet[varIdxB[j]] = valsBRow[j];
+            localPointSet[entries.varIdxB[j]] = valsBRow[j];
           }
-          // Setup initial values for variables in A
           for (int i = 0; i < nVarsA; ++i) {
-            localPointSet[varIdxA[i]] = valsA[i];
+            localPointSet[entries.varIdxA[i]] = entries.valsA[i];
           }
           localVanValueSetA[0] =
               evaluator.eval(localPointSet.data(), localEvalScratch.data());
           for (int tA = 1; tA < nTermsA; ++tA) {
             for (int i = 0; i < nVarsA; ++i) {
-              localPointSet[varIdxA[i]] *= valsA[i];
+              localPointSet[entries.varIdxA[i]] *= entries.valsA[i];
             }
             localVanValueSetA[tA] =
                 evaluator.eval(localPointSet.data(), localEvalScratch.data());
           }
           vSolverA->solveTranspose(localVanValueSetA.data(),
                                    localVanCoeffSetA.data());
-          // Divide out initial prime factor and write unit-stride row tB.
           F* outRow = coeffByB.data() + static_cast<size_t>(tB) * nTermsA;
           math::BulkOps<F>::mul(outRow, localVanCoeffSetA.data(),
-                                vanEntryInvSetA.data(),
+                                entries.vanEntryInvSetA.data(),
                                 static_cast<unsigned int>(nTermsA));
         }
       }
     });
   }
 
-  // Release Phase-1-only structures before allocating the transposed grid.
-  vSolverA.reset();
-  valsB.clear();
-  valsB.shrink_to_fit();
-  vanEntrySetA.clear();
-  vanEntrySetA.shrink_to_fit();
-  vanEntryInvSetA.clear();
-  vanEntryInvSetA.shrink_to_fit();
+  // Release Phase-1-only buffers before allocating the transposed grid.
+  entries.valsB.clear();
+  entries.valsB.shrink_to_fit();
+  entries.vanEntrySetA.clear();
+  entries.vanEntrySetA.shrink_to_fit();
+  entries.vanEntryInvSetA.clear();
+  entries.vanEntryInvSetA.shrink_to_fit();
+  (void)nVars;
 
-  // Cache-blocked parallel transpose from coeffByB (nTermsB x nTermsA) into
-  // coeffAGrid (nTermsA x nTermsB) so Phase 2 reads unit-stride rows per tA.
+  return coeffByB;
+}
+
+template <typename F>
+std::vector<F> Interpolator<F>::transposeGrid(const std::vector<F>& coeffByB,
+                                              int nTermsA, int nTermsB) {
+  const size_t gridSize =
+      static_cast<size_t>(nTermsA) * static_cast<size_t>(nTermsB);
   std::vector<F> coeffAGrid(gridSize);
-  if (gridSize > 0) {
-    constexpr int kTile = 32;
-    const int nTileRowsB = (nTermsB + kTile - 1) / kTile;
-    const int nTileColsA = (nTermsA + kTile - 1) / kTile;
-    auto transposeTileCol = [&](unsigned int tileA) {
-      const int a0 = static_cast<int>(tileA) * kTile;
-      const int a1 = std::min(a0 + kTile, nTermsA);
-      for (int tileB = 0; tileB < nTileRowsB; ++tileB) {
-        const int b0 = tileB * kTile;
-        const int b1 = std::min(b0 + kTile, nTermsB);
-        for (int b = b0; b < b1; ++b) {
-          const F* srcRow =
-              coeffByB.data() + static_cast<size_t>(b) * nTermsA;
-          for (int a = a0; a < a1; ++a) {
-            coeffAGrid[static_cast<size_t>(a) * nTermsB + b] = srcRow[a];
-          }
+  if (gridSize == 0) {
+    return coeffAGrid;
+  }
+
+  constexpr int kTile = 32;
+  const int nTileRowsB = (nTermsB + kTile - 1) / kTile;
+  const int nTileColsA = (nTermsA + kTile - 1) / kTile;
+  auto transposeTileCol = [&](unsigned int tileA) {
+    const int a0 = static_cast<int>(tileA) * kTile;
+    const int a1 = std::min(a0 + kTile, nTermsA);
+    for (int tileB = 0; tileB < nTileRowsB; ++tileB) {
+      const int b0 = tileB * kTile;
+      const int b1 = std::min(b0 + kTile, nTermsB);
+      for (int b = b0; b < b1; ++b) {
+        const F* srcRow = coeffByB.data() + static_cast<size_t>(b) * nTermsA;
+        for (int a = a0; a < a1; ++a) {
+          coeffAGrid[static_cast<size_t>(a) * nTermsB + b] = srcRow[a];
         }
       }
-    };
-    if (pool_.size() > 1u && gridSize >= 4096u && nTileColsA > 1) {
-      pool_.parallelFor(0u, static_cast<unsigned int>(nTileColsA),
-                        transposeTileCol);
-    } else {
-      for (unsigned int tileA = 0;
-           tileA < static_cast<unsigned int>(nTileColsA); ++tileA) {
-        transposeTileCol(tileA);
-      }
+    }
+  };
+  if (pool_.size() > 1u && gridSize >= 4096u && nTileColsA > 1) {
+    pool_.parallelFor(0u, static_cast<unsigned int>(nTileColsA),
+                      transposeTileCol);
+  } else {
+    for (unsigned int tileA = 0;
+         tileA < static_cast<unsigned int>(nTileColsA); ++tileA) {
+      transposeTileCol(tileA);
     }
   }
-  // Free Phase 1 grid before allocating the merged polynomial to cap peak RAM.
-  coeffByB.clear();
-  coeffByB.shrink_to_fit();
+  return coeffAGrid;
+}
 
-  LDBG_ << "  Done soving vandermonde systems for A";
-  LDBG_ << "  Proceeding to get final coefficents of each polB";
+template <typename F>
+boost::shared_ptr<algebra::PartialPolynomial<F> >
+Interpolator<F>::solvePhaseBAndAssemble(
+    int nVars, const algebra::PartialPolynomial<F>& ppolA,
+    const algebra::PartialPolynomial<F>& ppolB, const StageEntries& entries,
+    std::vector<F>& coeffAGrid) {
+  const algebra::Polynomial<F>& polA = *(ppolA.getPolynomial());
+  const algebra::Polynomial<F>& polB = *(ppolB.getPolynomial());
+  const int nTermsA = polA.getNumberOfTerms();
+  const int nTermsB = polB.getNumberOfTerms();
+  const int nVarsA = polA.getNumberOfVariables();
+  const int nVarsB = polB.getNumberOfVariables();
 
-  // Build final polynomial
   std::vector<std::string> varNames(nVarsA + nVarsB);
   std::vector<int> varIdx(nVarsA + nVarsB);
-  int i;
-  for (i = 0; i < nVarsA; ++i) {
-    varNames[i] = polA.getVarName(i);
-    varIdx[i] = ppolA.getVarIdx(i);
+  int idx = 0;
+  for (int ia = 0; ia < nVarsA; ++ia, ++idx) {
+    varNames[idx] = polA.getVarName(ia);
+    varIdx[idx] = ppolA.getVarIdx(ia);
   }
-  for (int j = 0; j < nVarsB; ++j, ++i) {
-    varNames[i] = polB.getVarName(j);
-    varIdx[i] = ppolB.getVarIdx(j);
+  for (int jb = 0; jb < nVarsB; ++jb, ++idx) {
+    varNames[idx] = polB.getVarName(jb);
+    varIdx[idx] = ppolB.getVarIdx(jb);
   }
 
   boost::shared_ptr<algebra::Polynomial<F> > pol(
       new algebra::Polynomial<F>(varNames, nTermsA * nTermsB));
 
-  // Build Vandermonde solver to be used on Vandermonde matrices
-  // of this size with these entries (pass actual solve count).
   LAPP1_ << "Building Vandermonde Solver of size " << nTermsB;
-  boost::shared_ptr<math::vandermonde::Solver<F> > vSolverB =
-      vf_->newSolver(nTermsB, vanEntrySetB.data(), nTermsA, &pool_);
+  boost::shared_ptr<math::vandermonde::Solver<F> > vSolverB = vf_->newSolver(
+      nTermsB, entries.vanEntrySetB.data(), nTermsA, &pool_);
 
-  // Phase 2: solve nTermsA independent nTermsB x nTermsB Vandermonde systems.
-  // Each tA reads its own contiguous row &coeffAGrid[tA * nTermsB] and writes a
-  // disjoint contiguous block [tA * nTermsB .. (tA + 1) * nTermsB) into pol.
   LAPP1_ << "  solving " << std::setw(5) << std::right << nTermsA << " "
          << std::setw(4) << std::right << nTermsB << "x" << std::setw(4)
          << std::left << nTermsB << " vand systems using "
@@ -853,7 +847,7 @@ Interpolator<F>::sparseInterpolateStage(
               coeffAGrid.data() + static_cast<size_t>(tA) * nTermsB,
               localVanCoeffSetB.data());
           math::BulkOps<F>::mulInPlace(localVanCoeffSetB.data(),
-                                       vanEntryInvSetB.data(),
+                                       entries.vanEntryInvSetB.data(),
                                        static_cast<unsigned int>(nTermsB));
           int t = tA * nTermsB;
           for (int tB = 0; tB < nTermsB; ++tB, ++t) {
@@ -874,13 +868,47 @@ Interpolator<F>::sparseInterpolateStage(
   coeffAGrid.shrink_to_fit();
   pol->removeZeroTerms();
 
-  LAPP1_ << "  Merged polynomial ... "
-         << " Tot Deg = " << pol->getTotDegree()
-         << " nTerms  = " << pol->getNumberOfTerms() << " in "
-         << (tm.elapsed().wall / 1.0e9) << " secs";
-
   return boost::shared_ptr<algebra::PartialPolynomial<F> >(
-      new algebra::PartialPolynomial<F>(nVars, fixedVals.data(), varIdx, pol));
+      new algebra::PartialPolynomial<F>(nVars, entries.fixedVals.data(), varIdx,
+                                        pol));
+}
+
+template <typename F>
+template <typename E>
+boost::shared_ptr<algebra::PartialPolynomial<F> >
+Interpolator<F>::sparseInterpolateStage(
+    E& evaluator, const algebra::PartialPolynomial<F>& ppolA,
+    const algebra::PartialPolynomial<F>& ppolB) {
+  const algebra::Polynomial<F>& polA = *(ppolA.getPolynomial());
+  const algebra::Polynomial<F>& polB = *(ppolB.getPolynomial());
+  const int nVars = evaluator.getNumberOfVariables();
+  const int nTermsA = polA.getNumberOfTerms();
+  const int nTermsB = polB.getNumberOfTerms();
+
+  boost::timer::cpu_timer tm;
+
+  predictStageTiming(nTermsA, nTermsB);
+  logMergeInputs(ppolA, ppolB);
+
+  StageEntries entries = buildVandermondeEntries(nVars, ppolA, ppolB);
+  std::vector<F> coeffByB = solvePhaseA(evaluator, polA, nTermsB, entries);
+  std::vector<F> coeffAGrid = transposeGrid(coeffByB, nTermsA, nTermsB);
+  // Release Phase 1 buffer before allocating the merged polynomial.
+  coeffByB.clear();
+  coeffByB.shrink_to_fit();
+
+  LDBG_ << "  Done solving vandermonde systems for A";
+  LDBG_ << "  Proceeding to get final coefficients of each polB";
+
+  boost::shared_ptr<algebra::PartialPolynomial<F> > merged =
+      solvePhaseBAndAssemble(nVars, ppolA, ppolB, entries, coeffAGrid);
+
+  LAPP1_ << "  Merged polynomial ... "
+         << " Tot Deg = " << merged->getPolynomial()->getTotDegree()
+         << " nTerms  = " << merged->getPolynomial()->getNumberOfTerms()
+         << " in " << (tm.elapsed().wall / 1.0e9) << " secs";
+
+  return merged;
 }
 
 }  // namespace interp

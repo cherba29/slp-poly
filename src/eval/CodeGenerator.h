@@ -8,7 +8,6 @@
 #include "context/InterpContext.h"
 #include "context/Printer.h"
 #include "context/context.h"
-//#include <interp/Interpolator.h>
 
 #include "eval/Evaluator.h"
 #include "eval/Instruction.h"
@@ -18,9 +17,9 @@
 
 #include <assert.h>
 
-#include <boost/scoped_array.hpp>
 #include <boost/shared_ptr.hpp>
 #include <map>
+#include <string>
 
 namespace eval {
 
@@ -86,6 +85,15 @@ class CodeGenerator
   virtual void process(const context::Table& v);
   virtual void process(const context::ValueList& v);
 
+  template <typename OpTraits, typename NodeList>
+  void processChain(const NodeList& v);
+
+  int reserveAnnotatedTemp() {
+    const int loc = this->alloc.reserveLocation();
+    annPtr_->setDataName(loc, "_t" + std::to_string(loc));
+    return loc;
+  }
+
   int getLastDestination() const {
     if (this->codePtr_->size() < 1) return -1;
     return this->codePtr_->back().getDestination();
@@ -107,17 +115,15 @@ class CodeGenerator
   CodeGenerator(boost::shared_ptr<const context::InterpContext> cntx)
       : codePtr_(new std::vector<eval::Instruction<F> >()),
         cntxPtr_(cntx),
-        // currDataSize_(0),
         annPtr_(new CodeAnnotation()) {
     // Reserve space for identifiers, temporaries will have higher index
     int nVars = cntxPtr_->getNumberOfIdentifiers();
-    // currDataSize_ = nVars;
 
     // Annotate memory locations with variable names
     for (int i = 0; i < nVars; i++) {
       annPtr_->setDataName(i, cntxPtr_->getVarName(i));
     }
-    int loc = this->alloc.reserveLocation(nVars, false);
+    [[maybe_unused]] int loc = this->alloc.reserveLocation(nVars, false);
     assert(loc == 0);  // This block must start at this position
 
     // Generate code statement by statement.

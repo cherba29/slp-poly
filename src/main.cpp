@@ -57,11 +57,10 @@ typedef enum {
   FILE_OPEN_ERROR = 2
 } OpenFileStatus;
 
-OpenFileStatus openFileForWritting(std::ofstream* stream,
-                                   const std::string& filename,
-                                   bool newFile = true) {
+OpenFileStatus openFileForWriting(std::ofstream* stream,
+                                  const std::string& filename,
+                                  bool newFile = true) {
   if (newFile) {
-    // Try to open the file
     std::ofstream ofile(filename.c_str(), std::ios::in);
     if (!ofile.fail()) {
       return FILE_EXISTS;
@@ -70,14 +69,42 @@ OpenFileStatus openFileForWritting(std::ofstream* stream,
   }
   stream->open(filename.c_str(), std::ios::out);
   if (stream->fail()) {
-    // LERR_ << "Error opening file '" << filename << "' for writing.";
     return FILE_OPEN_ERROR;
   }
   return FILE_OPEN;
 }
 
+void configureLogging(boost::shared_ptr<logging::sink_t>& logSink,
+                      const runprofile::RunProfile& profile) {
+  std::vector<std::pair<logging::LogModuleEnum, logging::LogLevelEnum> >
+      moduleLogLevels;
+  for (int i = 0; i < logging::LogModuleEnum::NUM_ENUMS; ++i) {
+    moduleLogLevels.push_back(
+        std::make_pair(logging::LogModuleEnum(i),
+                       profile.getLogLevel(logging::LogModuleEnum(i))));
+  }
+  logging::setModuleLogLevels(logSink, moduleLogLevels);
+  logging::setLogTags(logSink, profile.getLogTags());
+}
+
+void recordToolMetadata(util::MultiIndexMap& m) {
+  m["tool"]["name"] = Platform::getApplicationName();
+  m["tool"]["description"] = Platform::getApplicationDescription();
+  m["tool"]["version"]["major"] = Platform::getMajorVersion();
+  m["tool"]["version"]["minor"] = Platform::getMinorVersion();
+  m["tool"]["version"]["subminor"] = Platform::getBugFixVersion();
+  m["tool"]["build"]["commit_hash"] = Platform::getCommitHash();
+  m["tool"]["build"]["date"] = Platform::getCompileDate();
+  m["tool"]["build"]["compiler"]["name"] = Platform::getCompilerName();
+  m["tool"]["build"]["compiler"]["version"] = Platform::getCompilerVersion();
+  m["tool"]["build"]["compiler"]["flags"] = Platform::getCompilerFlags();
+  m["tool"]["site"] = Platform::getSite();
+  m["tool"]["license"] = Platform::getLicenseInfo();
+}
+
 int runMachineInfo(const runprofile::RunProfile& /* profile */,
                    util::MultiIndexMap* /* mmap */) {
+  LERR_ << "Machine info action is not implemented.";
   return 1;
 }
 
@@ -105,12 +132,9 @@ int runInterpolation(const runprofile::RunProfile& profile,
 
   LAPP1_ << "Parsing input file '" << profile.getInputFileName() << "' ...";
 
-  // Parse maple input file into context
   boost::shared_ptr<context::InterpContext> ctxtPtr(
       new context::InterpContext());
   maple::Driver parseDriver;
-  // parseDriver.setDebugScanner(true);
-  // parseDriver.setDebugParser(true);
 
   boost::timer::cpu_timer tm;
   if (!parseDriver.parse_file(profile.getInputFileName(), ctxtPtr)) {
@@ -150,13 +174,12 @@ int runInterpolation(const runprofile::RunProfile& profile,
 
 ReturnValue saveData(const util::MultiIndexMap& storage,
                      const std::string& filename, bool shouldOverwrite) {
-  // Try to open file now before computation starts
   std::ofstream ofile;
   OpenFileStatus status =
-      openFileForWritting(&ofile, filename, !shouldOverwrite);
+      openFileForWriting(&ofile, filename, !shouldOverwrite);
 
   switch (status) {
-    case FILE_OPEN:  // ok
+    case FILE_OPEN:
       break;
     case FILE_EXISTS:
       LERR_ << "File '" << filename
@@ -183,8 +206,6 @@ ReturnValue saveData(const util::MultiIndexMap& storage,
 }
 
 int main(int argc, char* argv[]) {
-  // Initialize default logging.
-  // The sink can be reconfigured later depending on command line arguments.
   boost::shared_ptr<logging::sink_t> log_sink = logging::init();
 
   std::cout << Platform::getApplicationName() << " - "
@@ -195,51 +216,22 @@ int main(int argc, char* argv[]) {
 
   ReturnValue status = ReturnValue::UNKNOWN;
 
-  // Parse command line arguments
   try {
     std::unique_ptr<runprofile::RunProfile> profile =
         runprofile::factory::CommandLine::getRunProfile(argc, argv);
 
-    // Set logging level for each module
-    std::vector<std::pair<logging::LogModuleEnum, logging::LogLevelEnum> >
-        moduleLogLevels;
-    for (int i = 0; i < logging::LogModuleEnum::NUM_ENUMS; i++) {
-      moduleLogLevels.push_back(
-          std::make_pair(logging::LogModuleEnum(i),
-                         profile->getLogLevel(logging::LogModuleEnum(i))));
-    }
-    logging::setModuleLogLevels(log_sink, moduleLogLevels);
-    logging::setLogTags(log_sink, profile->getLogTags());
+    configureLogging(log_sink, *profile);
 
     LAPP1_ << "Run profile:" << std::endl << *profile;
-
     LAPP2_ << "Committed  on: " << Platform::getCommitDateTime();
-    // LAPP2_ << "Compiled   on: " << Platform::getCompileDate() << " "
-    //        << Platform::getCompileTime();
     LAPP2_ << "Compiled with: " << Platform::getCompilerName() << " "
            << Platform::getCompilerVersion();
     LAPP2_ << "        flags: " << Platform::getCompilerFlags();
-    // LAPP2_ << " Report bugs : " << Platform::getBugReportName() << " "
-    //        << Platform::getBugReportEmail();
     LAPP2_ << " Project site: " << Platform::getSite();
 
     util::MultiIndexMap m;
-
     m << *profile;
-
-    m["tool"]["name"] = Platform::getApplicationName();
-    m["tool"]["description"] = Platform::getApplicationDescription();
-    m["tool"]["version"]["major"] = Platform::getMajorVersion();
-    m["tool"]["version"]["minor"] = Platform::getMinorVersion();
-    m["tool"]["version"]["subminor"] = Platform::getBugFixVersion();
-    m["tool"]["version"]["subminor"] = Platform::getBugFixVersion();
-    m["tool"]["build"]["commit_hash"] = Platform::getCommitHash();
-    m["tool"]["build"]["date"] = Platform::getCompileDate();
-    m["tool"]["build"]["compiler"]["name"] = Platform::getCompilerName();
-    m["tool"]["build"]["compiler"]["version"] = Platform::getCompilerVersion();
-    m["tool"]["build"]["compiler"]["flags"] = Platform::getCompilerFlags();
-    m["tool"]["site"] = Platform::getSite();
-    m["tool"]["license"] = Platform::getLicenseInfo();
+    recordToolMetadata(m);
 
     m["execution"]["start"] = util::getCurrentTimeString();
     switch (profile->getAction().getId()) {
@@ -278,7 +270,6 @@ int main(int argc, char* argv[]) {
     LERR_ << e.what() << std::endl;
     status = ReturnValue::BAD_CMD_LINE_OPTION;
   }
-  // catch (...) { } // comment out to core dump on unexpected exceptions
 
   return status.getId();
 }

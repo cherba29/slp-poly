@@ -24,7 +24,7 @@ This document covers building, testing, code coverage, formatting, and repositor
 
 ## Build Configurations
 
-Bazel is the sole maintained build system (legacy `src/CMakeLists.txt` is unmaintained).
+Bazel is the sole build system.
 
 - **Default (fast build, unoptimized)**:
   ```bash
