@@ -1,4 +1,5 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//third_party:cppenum.bzl", "gen_cppenum")
 
 gen_cppenum(
@@ -68,5 +69,25 @@ cc_library(
     ],
     deps = [
         ":evaluator",
+    ],
+)
+
+cc_test(
+    name = "evaluator_test",
+    srcs = ["Evaluator.t.cpp"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
+    deps = [
+        ":code_generator",
+        ":evaluator",
+        ":univ_evaluator",
+        "//src/context/maple:parser",
+        "//src/eval/util:data_allocator",
+        "//src/eval/util:instruction_max_degree",
+        "//src/operation/field:setup",
+        "//src/util:thread_pool",
+        "@boost//:test.so",
     ],
 )

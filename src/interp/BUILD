@@ -126,3 +126,22 @@ cc_test(
         "@boost//:test.so",
     ],
 )
+
+cc_test(
+    name = "interpolator_test",
+    srcs = ["Interpolator.t.cpp"],
+    defines = [
+        "BOOST_TEST_MAIN",
+        "BOOST_TEST_DYN_LINK",
+    ],
+    deps = [
+        ":interpolator",
+        ":vand_solver_factory",
+        "//src/complexity:AlgEnum",
+        "//src/complexity:perf",
+        "//src/context/maple:parser",
+        "//src/eval:code_generator",
+        "//src/operation/field:setup",
+        "@boost//:test.so",
+    ],
+)

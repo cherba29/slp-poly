@@ -27,6 +27,7 @@ cc_library(
     ],
     visibility = [
         "//src/algebra:__pkg__",
+        "//src/eval:__pkg__",
         "//src/interp:__pkg__",
         "//src/math:__pkg__",
     ],

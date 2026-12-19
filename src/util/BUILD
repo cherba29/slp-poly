@@ -152,6 +152,7 @@ cc_library(
     ],
     linkopts = ["-lpthread"],
     visibility = [
+        "//src/eval:__pkg__",
         "//src/interp:__pkg__",
         "//src/math:__pkg__",
         "//src/math/fft:__pkg__",

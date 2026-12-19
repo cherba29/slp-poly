@@ -49,6 +49,7 @@ cc_library(
         "InstructionMaxDegree.h",
     ],
     visibility = [
+        "//src/eval:__pkg__",
         "//src/interp:__pkg__",
     ],
     deps = [

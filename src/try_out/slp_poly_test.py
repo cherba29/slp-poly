@@ -195,5 +195,52 @@ General Options:
         data['benchmark']['field']['Field_uint32_3221225473']
         ['vandermonde']['setup']['quad']['equation'])
 
+  def testInterpolateMultivariate(self):
+    # det([[x^2 + y, z], [-y, x + 2*y - z]])
+    #   = x^3 + 2*x^2*y - x^2*z + x*y + 2*y^2  (5 non-zero terms)
+    slp_source = (
+        'p := x + 2*y - z;\n'
+        'mtx := array(`sparse`, 1..2, 1..2, [\n'
+        '  (1,1) = x^2 + y,\n'
+        '  (1,2) = z,\n'
+        '  (2,1) = -y,\n'
+        '  (2,2) = p\n'
+        ']);\n'
+        'result := det(mtx);\n'
+    )
+    with TempDir() as temp_dir:
+      slp_file = os.path.join(temp_dir, 'poly3.slp')
+      out_file = os.path.join(temp_dir, 'poly3.yaml')
+      asm_file = os.path.join(temp_dir, 'poly3.asm')
+      with open(slp_file, 'w') as f:
+        f.write(slp_source)
+
+      returncode, stdout, stderr = self.Run(
+          '--interpolate', slp_file,
+          '--field', 'P31',
+          '--threads', '4',
+          '--random-seed', '42',
+          '--asmfile', asm_file,
+          '--output-file', out_file,
+          '-w',
+      )
+      self.assertEqual(0, returncode, stderr)
+      with open(out_file, 'r') as f:
+        data = yaml.safe_load(f)
+      with open(asm_file, 'r') as f:
+        asm_text = f.read()
+
+    self.assertEqual('Success', data['execution']['status'])
+    self.assertEqual(4, data['interpolation']['threads'])
+    self.assertEqual(5, data['interpolation']['result']['nterms'])
+    self.assertIn('DET', asm_text)
+
+    poly_expr = data['interpolation']['result']['polynomial'].replace('^', '**')
+    p31 = 2013265921
+    for x, y, z in [(2, 3, 5), (7, 11, 13), (19, 23, 29)]:
+      got = eval(poly_expr, {'__builtins__': {}}, {'x': x, 'y': y, 'z': z}) % p31
+      expected = ((x**2 + y) * (x + 2 * y - z) + y * z) % p31
+      self.assertEqual(expected, got)
+
 if __name__ == '__main__':
   unittest.main()
