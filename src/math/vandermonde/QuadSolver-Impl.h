@@ -190,12 +190,9 @@ template <class F>
 QuadSolver<F>::QuadSolver(unsigned int size, const F* entries,
                           util::ThreadPool* pool)
     : size_(size),
-      entries_(new F[size_]),
-      rootPoly_(new F[size_]),
+      entries_(entries, entries + size_),
+      rootPoly_(size_),
       pool_((pool != nullptr) ? pool : &util::ThreadPool::global()) {
-  for (unsigned int i = 0; i < size_; ++i) {
-    entries_[i] = entries[i];
-  }
   if (size_ == 0) {
     return;
   }
@@ -208,7 +205,7 @@ QuadSolver<F>::QuadSolver(unsigned int size, const F* entries,
       pool_->size() > 1u && !util::ThreadPool::inWorker() &&
       size_ >= detail::quadParSetupMinSize<F>();
   if (!useParallel) {
-    detail::buildMonicRootPolySeq<F>(entries_, size_, rootPoly_);
+    detail::buildMonicRootPolySeq<F>(entries_.data(), size_, rootPoly_.data());
     return;
   }
 
@@ -236,7 +233,8 @@ QuadSolver<F>::QuadSolver(unsigned int size, const F* entries,
         (static_cast<uint64_t>(size_) * (w + 1u)) / numChunks);
     const unsigned int len = end - start;
     polys[w].resize(len + 1u);
-    detail::buildMonicRootPolySeq<F>(entries_ + start, len, polys[w].data());
+    detail::buildMonicRootPolySeq<F>(entries_.data() + start, len,
+                                     polys[w].data());
     polys[w][len].template setTo<1>();
   });
 
@@ -266,12 +264,6 @@ QuadSolver<F>::QuadSolver(unsigned int size, const F* entries,
   for (unsigned int i = 0; i < size_; ++i) {
     rootPoly_[i] = finalPoly[i];
   }
-}
-
-template <class F>
-QuadSolver<F>::~QuadSolver() {
-  delete[] rootPoly_;
-  delete[] entries_;
 }
 
 //==============================================================================
@@ -307,8 +299,8 @@ void QuadSolver<F>::solveTranspose(const F* values, F* result) const {
       valCopy[j] = values[j].rawVal();
     }
     const uint64_t lastVal = valCopy[size_ - 1];
-    const F* __restrict__ ent = entries_;
-    const F* __restrict__ rp = rootPoly_;
+    const F* __restrict__ ent = entries_.data();
+    const F* __restrict__ rp = rootPoly_.data();
     F* __restrict__ res = result;
 
     auto solveChunk = [&](unsigned int rowBegin, unsigned int rowEnd) {
@@ -412,8 +404,8 @@ void QuadSolver<F>::solveTranspose(const F* values, F* result) const {
         valuesMont[j] = math::MontMod<U>::mul(values[j].rawVal(), r2, m, m_inv);
       }
 
-      const F* __restrict__ ent = entries_;
-      const F* __restrict__ rp = rootPoly_;
+      const F* __restrict__ ent = entries_.data();
+      const F* __restrict__ rp = rootPoly_.data();
       F* __restrict__ res = result;
 #if NTRP_HAS_AVX2_DISPATCH
       bool useAvx2 = false;
@@ -637,7 +629,7 @@ void QuadSolver<F>::evaluate(const F* coeffs, F* result) const {
   // Specialized Goldilocks Horner evaluation: 1-multiply GoldilocksMod::mul.
   if constexpr (math::is_goldilocks_field<F>::value) {
     F* __restrict__ res = result;
-    const F* __restrict__ ent = entries_;
+    const F* __restrict__ ent = entries_.data();
     const uint64_t lastCoeff = coeffSrc[size_ - 1].rawVal();
 
     auto evalChunk = [&](unsigned int jBegin, unsigned int jEnd) {

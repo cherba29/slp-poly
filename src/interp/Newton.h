@@ -9,6 +9,8 @@
 #include "algebra/Polynomial.h"
 #include "util/log.h"
 
+#include <vector>
+
 #define LOG_MODULE ::logging::LogModuleEnum::INTERPOLATOR
 
 namespace interp {
@@ -30,12 +32,7 @@ void newton(unsigned int maxdeg, const F* x, const F* y, F* f) {
   F qVal;
   F fVal;
   F mult;
-  // Allocate coefficient array on the stack.
-#if _MSC_VER || defined __clang__
-  F* q = static_cast<F*>(alloca(sizeof(F) * (maxdeg + 1)));
-#else
-  F q[maxdeg + 1];
-#endif
+  std::vector<F> q(maxdeg + 1u);
   for (unsigned int i = 0; i <= maxdeg; ++i) {
     // Evaluate f and q at x[i]
     q[i].template setTo<1>();
@@ -64,24 +61,17 @@ void newton(unsigned int maxdeg, const F* x, const F* y, F* f) {
 template <typename F, typename E>
 boost::shared_ptr<algebra::Polynomial<F> > newtonInterpolateUnivariateEvaluator(
     unsigned int maxdeg, const std::string& varName, E& evaluator) {
-  unsigned int nTerms = maxdeg + 1;
-  // Use stack allocation for these arrays.
-#if _MSC_VER || defined __clang__
-  F* xPoints = static_cast<F*>(alloca(sizeof(F) * nTerms));
-  F* yPoints = static_cast<F*>(alloca(sizeof(F) * nTerms));
-  F* coeffs = static_cast<F*>(alloca(sizeof(F) * nTerms));
-#else
-  F xPoints[nTerms];
-  F yPoints[nTerms];
-  F coeffs[nTerms];
-#endif
+  const unsigned int nTerms = maxdeg + 1u;
+  std::vector<F> xPoints(nTerms);
+  std::vector<F> yPoints(nTerms);
+  std::vector<F> coeffs(nTerms);
   LTRC_ << "Newton interpolating " << varName << " up to deg " << maxdeg;
   for (unsigned int i = 0; i < nTerms; ++i) {
     xPoints[i].invertableRandom();
-    yPoints[i] = evaluator(xPoints + i);
+    yPoints[i] = evaluator(&xPoints[i]);
     LTRC_ << "  x=" << xPoints[i] << "  y=" << yPoints[i];
   }
-  interp::newton(maxdeg, xPoints, yPoints, coeffs);
+  interp::newton(maxdeg, xPoints.data(), yPoints.data(), coeffs.data());
 
   int nNonZeroTerms = 0;
 

@@ -9,6 +9,8 @@
 #include "math/vandermonde/Solver.h"
 #include "util/ThreadPool.h"
 
+#include <vector>
+
 namespace math::vandermonde {
 
 /**
@@ -110,21 +112,26 @@ class FFTSolver : public Solver<F> {
   FFTSolver(unsigned int size, const F* entries,
             util::ThreadPool* pool = nullptr);
 
-  virtual ~FFTSolver();
+  ~FFTSolver() override = default;
+  FFTSolver(const FFTSolver&) = default;
+  FFTSolver& operator=(const FFTSolver&) = default;
+  FFTSolver(FFTSolver&&) noexcept = default;
+  FFTSolver& operator=(FFTSolver&&) noexcept = default;
 
-  virtual unsigned int getMatrixSize() const { return size_; }
+  unsigned int getMatrixSize() const override { return size_; }
 
-  virtual F getEntry(unsigned int i) const { return -subprods_[0][i]; }
+  F getEntry(unsigned int i) const override { return -subprods_[0][i]; }
 
-  virtual void solveTranspose(const F* values, F* result) const;
+  void solveTranspose(const F* values, F* result) const override;
 
-  virtual void evaluate(const F* coeffs, F* result) const;
+  void evaluate(const F* coeffs, F* result) const override;
 
  private:
   unsigned int size_;    /**< size_ number of values to solve for */
   unsigned int logsize_; /**< size_ < 2^logsize_ */
-  F* scalars_;           /**< Pre-inverted \f$\alpha_i^{-1}\f$ (batch-inverted in ctor) */
-  F** subprods_;
+  std::vector<F>
+      scalars_; /**< Pre-inverted \f$\alpha_i^{-1}\f$ (batch-inverted in ctor) */
+  std::vector<std::vector<F> > subprods_;
   util::ThreadPool* pool_; /**< Shared thread pool (non-owning) */
 };
 

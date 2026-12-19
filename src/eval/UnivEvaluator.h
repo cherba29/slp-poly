@@ -7,6 +7,8 @@
 
 #include "eval/Evaluator.h"
 
+#include <vector>
+
 namespace eval {
 
 /**
@@ -15,34 +17,27 @@ namespace eval {
  */
 template <typename F>
 class UnivEvaluator {
-  F* vals_;
-  F* scratch_;
+  std::vector<F> vals_;
+  std::vector<F> scratch_;
   const Evaluator<F>& evaluator_;
   int idx_;
 
  public:
   UnivEvaluator(const Evaluator<F>& e, int idx, const F* vals)
-      : evaluator_(e), idx_(idx) {
-    int nVars = evaluator_.getNumberOfVariables();
-    vals_ = new F[nVars];
-    scratch_ = new F[evaluator_.getDataSize()];
-    for (int i = 0; i < nVars; i++) {
-      vals_[i] = vals[i];
-    }
-  }
+      : vals_(vals, vals + e.getNumberOfVariables()),
+        scratch_(e.getDataSize()),
+        evaluator_(e),
+        idx_(idx) {}
   UnivEvaluator(const UnivEvaluator&) = delete;
   UnivEvaluator& operator=(const UnivEvaluator&) = delete;
 
   int getNumberOfVariables() const { return 1; }
 
-  ~UnivEvaluator() {
-    delete[] vals_;
-    delete[] scratch_;
-  }
+  ~UnivEvaluator() = default;
 
   F operator()(const F* val) {
     vals_[idx_] = *val;
-    return evaluator_.eval(vals_, scratch_);
+    return evaluator_.eval(vals_.data(), scratch_.data());
   }
 };
 

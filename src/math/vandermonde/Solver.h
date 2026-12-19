@@ -25,7 +25,16 @@ namespace math::vandermonde {
 template <class F>
 class Solver {
  public:
-  virtual ~Solver() {}
+  virtual ~Solver() = default;
+
+ protected:
+  Solver() = default;
+  Solver(const Solver&) = default;
+  Solver& operator=(const Solver&) = default;
+  Solver(Solver&&) = default;
+  Solver& operator=(Solver&&) = default;
+
+ public:
 
   /**
    * @brief Return number of values this solver was setup with.

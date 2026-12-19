@@ -28,7 +28,7 @@ class Evaluator {
   bool homogenized_;
   std::vector<int> varOrder_; /**< variable order used during operator() call */
   int dataSize_;
-  F* data_;
+  std::vector<F> data_;
   boost::shared_ptr<std::vector<Instruction<F> > > code_;
   boost::shared_ptr<CodeAnnotation> ann_;
   // F* result_;  /**< Location of the result after each evaluation,
@@ -42,7 +42,7 @@ class Evaluator {
         varOrder_(nVars_),        // Preallocate this array
         dataSize_(dataSize),      // Data block already includes space for
                                   // homogenizing var
-        data_(new F[dataSize_]),  // actually allocate data block, code refers
+        data_(dataSize_),         // actually allocate data block, code refers
                                   // to it by index
         code_(code),              // Array of instructions to execute
         ann_(ann)
@@ -55,7 +55,7 @@ class Evaluator {
     }
   }
 
-  ~Evaluator() { delete[] data_; }
+  ~Evaluator() = default;
   Evaluator(const Evaluator&) = delete;
   Evaluator& operator=(const Evaluator&) = delete;
 
@@ -63,7 +63,7 @@ class Evaluator {
   // getDataSize(). Reads only immutable bytecode (code_) and varOrder_.
   F eval(const F* values, F* scratch) const;
 
-  F operator()(const F* values) { return eval(values, data_); }
+  F operator()(const F* values) { return eval(values, data_.data()); }
   //  F* operator()(const F* values, int n);
 
   template <typename T>

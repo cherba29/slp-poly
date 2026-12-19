@@ -30,7 +30,11 @@ class Polynomial {
    */
   Polynomial(const std::vector<std::string>& varNames, unsigned int nTerms);
 
-  ~Polynomial();
+  ~Polynomial() = default;
+  Polynomial(const Polynomial&) = default;
+  Polynomial& operator=(const Polynomial&) = default;
+  Polynomial(Polynomial&&) noexcept = default;
+  Polynomial& operator=(Polynomial&&) noexcept = default;
 
   /**
    * @brief get value of the coefficient of t-th term
@@ -53,7 +57,8 @@ class Polynomial {
    * @brief Return degree of varIdx variable in t-th term
    */
   int getDegree(int t, int varIdx) const {
-    return *(terms_ + nVars_ * t + varIdx);
+    return terms_[static_cast<size_t>(nVars_) * static_cast<size_t>(t) +
+                  static_cast<size_t>(varIdx)];
   }
 
   /**
@@ -101,7 +106,8 @@ class Polynomial {
    * @brief set degree of varIdx variable at t-th term
    */
   void setDegree(int t, int varIdx, int deg) {
-    *(terms_ + nVars_ * t + varIdx) = deg;
+    terms_[static_cast<size_t>(nVars_) * static_cast<size_t>(t) +
+           static_cast<size_t>(varIdx)] = deg;
   }
 
   /**
@@ -113,8 +119,8 @@ class Polynomial {
   unsigned int nTerms_;
   unsigned int nVars_;
   std::vector<std::string> varNames_;
-  int* terms_;  // 2D array of term degrees
-  F* coeffs_;
+  std::vector<int> terms_;  // Flat row-major 2D array of term degrees
+  std::vector<F> coeffs_;
 };
 
 /**

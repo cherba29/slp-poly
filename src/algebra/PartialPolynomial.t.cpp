@@ -215,4 +215,118 @@ BOOST_AUTO_TEST_CASE(partial_polynomial_orders) {
   BOOST_CHECK(ptrOrderMin(pp1, pp2));
 }
 
+BOOST_AUTO_TEST_CASE(polynomial_copy_and_move_semantics) {
+  math::FieldFixture<F> fix;
+
+  std::vector<std::string> varNames = {"x", "y"};
+  Polynomial<F> orig(varNames, 3);
+  orig.setCoeff(0, F(3));
+  orig.setDegree(0, 0, 2);
+  orig.setDegree(0, 1, 1);
+  orig.setCoeff(1, F(5));
+  orig.setDegree(1, 0, 0);
+  orig.setDegree(1, 1, 4);
+  orig.setCoeff(2, F(7));
+  orig.setDegree(2, 0, 1);
+  orig.setDegree(2, 1, 2);
+
+  F vals[2] = {F(2), F(3)};
+  const F expected = orig(vals);
+
+  // Copy constructor creates an independent copy without aliasing buffers.
+  Polynomial<F> copyCtor(orig);
+  BOOST_CHECK_EQUAL(copyCtor(vals), expected);
+  copyCtor.setCoeff(0, F(99));
+  BOOST_CHECK_EQUAL(orig(vals), expected);
+  BOOST_CHECK(copyCtor(vals) != expected);
+
+  // Copy assignment replaces contents independently.
+  Polynomial<F> copyAssign(std::vector<std::string>{"z"}, 1);
+  copyAssign.setCoeff(0, F(1));
+  copyAssign = orig;
+  BOOST_CHECK_EQUAL(copyAssign.getNumberOfVariables(), 2u);
+  BOOST_CHECK_EQUAL(copyAssign.getNumberOfTerms(), 3u);
+  BOOST_CHECK_EQUAL(copyAssign(vals), expected);
+  copyAssign.setDegree(1, 0, 3);
+  BOOST_CHECK_EQUAL(orig.getDegree(1, 0), 0);
+
+  // Move constructor and move assignment preserve values.
+  Polynomial<F> movedCtor(std::move(copyAssign));
+  BOOST_CHECK_EQUAL(movedCtor.getNumberOfTerms(), 3u);
+  BOOST_CHECK_EQUAL(movedCtor.getDegree(1, 0), 3);
+
+  Polynomial<F> movedAssign(varNames, 0);
+  movedAssign = std::move(copyCtor);
+  BOOST_CHECK_EQUAL(movedAssign.getNumberOfTerms(), 3u);
+  BOOST_CHECK(movedAssign.getCoeff(0).is(99));
+}
+
+BOOST_AUTO_TEST_CASE(polynomial_power_table_evaluation) {
+  math::FieldFixture<F> fix;
+
+  // 1. Empty and constant polynomials.
+  Polynomial<F> emptyPol(std::vector<std::string>{"x", "y"}, 0);
+  F pt2[2] = {F(5), F(7)};
+  BOOST_CHECK(emptyPol(pt2).is(0));
+
+  Polynomial<F> constPol(std::vector<std::string>{}, 1);
+  constPol.setCoeff(0, F(42));
+  BOOST_CHECK(constPol(nullptr).is(42));
+
+  // 2. Dense 3-variable polynomial exercising the power-table fast path
+  //    (nTerms > 2, degrees 0..25), including zero evaluation coordinates.
+  std::vector<std::string> varNames = {"x", "y", "z"};
+  const int nTerms = 250;
+  Polynomial<F> dense(varNames, nTerms);
+  for (int t = 0; t < nTerms; ++t) {
+    dense.setCoeff(t, F((t * 17 + 3) % 97 + 1));
+    dense.setDegree(t, 0, t % 26);
+    dense.setDegree(t, 1, (t * 7) % 19);
+    dense.setDegree(t, 2, (t * 11) % 13);
+  }
+
+  F testPts[3][3] = {
+      {F(2), F(3), F(5)},
+      {F(0), F(11), F(13)},
+      {F(12345), F(67890), F(0)},
+  };
+  for (int p = 0; p < 3; ++p) {
+    F ref;
+    ref.setTo<0>();
+    for (int t = 0; t < nTerms; ++t) {
+      ref += dense.getCoeff(t) * dense.monValue(t, testPts[p]);
+    }
+    BOOST_CHECK_EQUAL(dense(testPts[p]), ref);
+  }
+
+  // 3. Mixed high-degree (> 4096 fallback) and table-eligible variables.
+  Polynomial<F> highDeg(std::vector<std::string>{"a", "b"}, 5);
+  const int degA[5] = {0, 1, 4096, 5000, 10000};
+  const int degB[5] = {0, 3, 2, 5, 1};
+  for (int t = 0; t < 5; ++t) {
+    highDeg.setCoeff(t, F(t + 2));
+    highDeg.setDegree(t, 0, degA[t]);
+    highDeg.setDegree(t, 1, degB[t]);
+  }
+  F highPt[2] = {F(7), F(11)};
+  F highRef;
+  highRef.setTo<0>();
+  for (int t = 0; t < 5; ++t) {
+    highRef += highDeg.getCoeff(t) * highDeg.monValue(t, highPt);
+  }
+  BOOST_CHECK_EQUAL(highDeg(highPt), highRef);
+
+  // 4. Evaluation after removeZeroTerms() shrinks backing vectors.
+  highDeg.setCoeff(1, F(0));
+  highDeg.setCoeff(3, F(0));
+  highDeg.removeZeroTerms();
+  BOOST_CHECK_EQUAL(highDeg.getNumberOfTerms(), 3u);
+  F shrunkRef;
+  shrunkRef.setTo<0>();
+  for (unsigned int t = 0; t < highDeg.getNumberOfTerms(); ++t) {
+    shrunkRef += highDeg.getCoeff(t) * highDeg.monValue(t, highPt);
+  }
+  BOOST_CHECK_EQUAL(highDeg(highPt), shrunkRef);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -9,6 +9,8 @@
 #include "math/vandermonde/Solver.h"
 #include "util/ThreadPool.h"
 
+#include <vector>
+
 namespace math::vandermonde {
 
 /**
@@ -28,18 +30,22 @@ class QuadSolver : public Solver<F> {
   QuadSolver(unsigned int size, const F* entries,
              util::ThreadPool* pool = nullptr);
 
-  virtual ~QuadSolver();
+  ~QuadSolver() override = default;
+  QuadSolver(const QuadSolver&) = default;
+  QuadSolver& operator=(const QuadSolver&) = default;
+  QuadSolver(QuadSolver&&) noexcept = default;
+  QuadSolver& operator=(QuadSolver&&) noexcept = default;
 
-  virtual unsigned int getMatrixSize() const { return size_; }
-  virtual F getEntry(unsigned int i) const { return entries_[i]; }
-  virtual void solveTranspose(const F* values, F* result) const;
+  unsigned int getMatrixSize() const override { return size_; }
+  F getEntry(unsigned int i) const override { return entries_[i]; }
+  void solveTranspose(const F* values, F* result) const override;
 
-  virtual void evaluate(const F* coeffs, F* result) const;
+  void evaluate(const F* coeffs, F* result) const override;
 
  private:
-  unsigned int size_;  // Size of Vandermonde system
-  F* entries_;         // Vandermonde system entries
-  F* rootPoly_;
+  unsigned int size_;       // Size of Vandermonde system
+  std::vector<F> entries_;  // Vandermonde system entries
+  std::vector<F> rootPoly_;
   util::ThreadPool* pool_;  // Non-owning pointer (defaults to global pool)
 };
 

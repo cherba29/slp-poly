@@ -88,15 +88,16 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries,
 
   // Compute B(z)=prod_i (z-entries[i]) using subproduct tree multiplication
   // (page 281 of Modern Computer Algebra).
-  subprods_ = new F*[logsize_ + 1];
+  subprods_.resize(logsize_ + 1u);
 
-  F* subprod = subprods_[0] = new F[size_];
+  subprods_[0].resize(size_);
+  F* subprod = subprods_[0].data();
   for (i = 0; i < size_; ++i) {
     subprod[i] = -entries[i];
   }
 
   if (logsize_ > 0) {
-    subprods_[1] = new F[size_];
+    subprods_[1].resize(size_);
     for (i = 0; i < size_; i += 2) {
       if (i + 1 >= size_)
         subprods_[1][i] = subprod[i];
@@ -107,7 +108,7 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries,
     }
 
     for (unsigned int k = 2; k <= logsize_; ++k) {
-      subprods_[k] = new F[size_];
+      subprods_[k].resize(size_);
     }
 
     const bool useParallel =
@@ -139,8 +140,9 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries,
             const unsigned int subLen = std::min(subtreeSize, size_ - start);
             for (unsigned int k = 2u, len = 2u; k <= kSplit; ++k, len <<= 1) {
               math::fft::rootsToPolyStage<F>(subLen, len,
-                                             subprods_[k - 1] + start,
-                                             subprods_[k] + start, nullptr);
+                                             subprods_[k - 1].data() + start,
+                                             subprods_[k].data() + start,
+                                             nullptr);
             }
           }
         });
@@ -151,13 +153,13 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries,
       const unsigned int topStart = (kSplit >= 2u) ? (kSplit + 1u) : 2u;
       for (unsigned int k = topStart; k <= logsize_; ++k) {
         const unsigned int len = 1u << (k - 1u);
-        math::fft::rootsToPolyStage<F>(size_, len, subprods_[k - 1],
-                                       subprods_[k], pool_);
+        math::fft::rootsToPolyStage<F>(size_, len, subprods_[k - 1].data(),
+                                       subprods_[k].data(), pool_);
       }
     } else {
       for (unsigned int k = 2, len = 2; k <= logsize_; ++k, len <<= 1) {
-        math::fft::rootsToPolyStage<F>(size_, len, subprods_[k - 1],
-                                       subprods_[k], nullptr);
+        math::fft::rootsToPolyStage<F>(size_, len, subprods_[k - 1].data(),
+                                       subprods_[k].data(), nullptr);
       }
     }
   }
@@ -166,14 +168,14 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries,
 
   // Precalculate scalars alpha_i = prod_{i<>j}(entries[i] - entries[j])
   //                              = B'(entries[i]) via multipoint evaluation.
-  boost::scoped_array<F> deriv(new F[size_]);
+  std::vector<F> deriv(size_);
   for (i = 0; i < size_ - 1; ++i) {
     deriv[i] = subprods_[logsize_][i + 1] * F(i + 1);
   }
   deriv[size_ - 1].setTo(size_);
 
-  scalars_ = new F[size_];
-  this->evaluate(deriv.get(), scalars_);
+  scalars_.resize(size_);
+  this->evaluate(deriv.data(), scalars_.data());
 
   for (i = 0; i < size_; ++i) {
     ASSERT0(scalars_[i].hasInverse())
@@ -182,16 +184,7 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries,
   }
   // Batch-invert all alpha_i once via Montgomery's trick (1 inversion + O(n)
   // multiplications) so solveTranspose only performs a bulk multiply.
-  math::batchInvert<F>(scalars_, size_);
-}
-
-template <typename F>
-FFTSolver<F>::~FFTSolver() {
-  for (unsigned int i = 0; i <= logsize_; i++) {
-    delete[] subprods_[i];
-  }
-  delete[] subprods_;
-  delete[] scalars_;
+  math::batchInvert<F>(scalars_.data(), size_);
 }
 
 template <typename F>
@@ -225,7 +218,7 @@ void FFTSolver<F>::solveTranspose(const F* values, F* result) const {
   evaluate(prod.get() + (size_ + 1), result);
 
   // scalars_ stores precomputed alpha_i^{-1} from constructor batch inversion.
-  math::BulkOps<F>::mulInPlace(result, scalars_, size_);
+  math::BulkOps<F>::mulInPlace(result, scalars_.data(), size_);
 }
 
 // See for reference Modern Computer Algebra Algorithm 10.7 on page 283
@@ -467,7 +460,7 @@ void FFTSolver<F>::evaluate(const F* coeffs, F* result) const {
 
         // Leaf evaluation (k = 1) directly into result[start .. start+subLen).
         F* out = result + start;
-        const F* roots = subprods_[0] + start;
+        const F* roots = subprods_[0].data() + start;
         unsigned int i = 0;
         for (; i + 1u < subLen; i += 2u) {
           const F xCoeff = src[i + 1u];
