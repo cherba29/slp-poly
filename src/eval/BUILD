@@ -75,6 +75,7 @@ cc_library(
 
 cc_test(
     name = "evaluator_test",
+    size = "small",
     srcs = ["Evaluator.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",

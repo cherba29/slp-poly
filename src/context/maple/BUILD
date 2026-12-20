@@ -27,6 +27,7 @@ cc_flex_bison_library(
 
 cc_test(
     name = "driver_test",
+    size = "small",
     srcs = ["Driver.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",

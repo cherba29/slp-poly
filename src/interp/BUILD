@@ -79,6 +79,7 @@ cc_library(
 
 cc_test(
     name = "newton_test",
+    size = "small",
     srcs = ["Newton.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",
@@ -117,6 +118,7 @@ cc_library(
 
 cc_test(
     name = "vand_solver_factory_test",
+    size = "small",
     srcs = ["VandSolverFactory.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",
@@ -134,6 +136,7 @@ cc_test(
 
 cc_test(
     name = "interpolator_test",
+    size = "small",
     srcs = ["Interpolator.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",

@@ -33,6 +33,7 @@ cc_library(
 
 cc_test(
     name = "interp_profile_test",
+    size = "small",
     srcs = [
         "InterpProfile.t.cpp",
     ],
@@ -69,6 +70,7 @@ cc_library(
 
 cc_test(
     name = "run_profile_test",
+    size = "small",
     srcs = [
         "RunProfile.t.cpp",
     ],

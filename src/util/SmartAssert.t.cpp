@@ -32,11 +32,11 @@ BOOST_AUTO_TEST_CASE(test_context_properties) {
 
   BOOST_CHECK_EQUAL(ctx.getFileName(), "test.cpp");
   BOOST_CHECK_EQUAL(ctx.getFunctionName(), "test_func");
-  BOOST_CHECK_EQUAL(ctx.getLineNumber(), 42);
+  BOOST_CHECK_EQUAL(ctx.getLineNumber(), 42u);
   BOOST_CHECK_EQUAL(ctx.getLevel(), LevelEnum::WARN);
   BOOST_CHECK_EQUAL(ctx.getDescription(), "value out of range");
   BOOST_CHECK_EQUAL(ctx.getExpression(), "x > 0");
-  BOOST_CHECK_EQUAL(ctx.getValues().size(), 2);
+  BOOST_CHECK_EQUAL(ctx.getValues().size(), 2u);
 
   std::string msg = ctx.getMessage();
   BOOST_CHECK(msg.find("test.cpp:42") != std::string::npos);

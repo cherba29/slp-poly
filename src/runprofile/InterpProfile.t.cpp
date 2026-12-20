@@ -43,29 +43,29 @@ BOOST_AUTO_TEST_CASE(setFieldOption_custom_primes) {
 #ifdef FIELD_DYNAMIC32
   BOOST_CHECK_EQUAL(profile.getFieldOption(), FieldOptionEnum::DYNAMIC32);
 #endif
-  BOOST_CHECK_EQUAL(profile.getFieldPrimes().size(), 1);
-  BOOST_CHECK_EQUAL(profile.getFieldPrimes()[0], 10007);
+  BOOST_CHECK_EQUAL(profile.getFieldPrimes().size(), 1u);
+  BOOST_CHECK_EQUAL(profile.getFieldPrimes()[0], 10007u);
 
   // Multiple 32-bit primes -> CRT32
   profile.setFieldOption("10007,10009;10037");
 #ifdef FIELD_CRT32
   BOOST_CHECK_EQUAL(profile.getFieldOption(), FieldOptionEnum::CRT32);
 #endif
-  BOOST_CHECK_EQUAL(profile.getFieldPrimes().size(), 3);
+  BOOST_CHECK_EQUAL(profile.getFieldPrimes().size(), 3u);
 
   // Single 64-bit prime (>= 2^32) -> DYNAMIC64
   profile.setFieldOption("4294967311");
 #ifdef FIELD_DYNAMIC64
   BOOST_CHECK_EQUAL(profile.getFieldOption(), FieldOptionEnum::DYNAMIC64);
 #endif
-  BOOST_CHECK_EQUAL(profile.getFieldPrimes().size(), 1);
+  BOOST_CHECK_EQUAL(profile.getFieldPrimes().size(), 1u);
 
   // Multiple 64-bit primes -> CRT64
   profile.setFieldOption("4294967311,4294967357");
 #ifdef FIELD_CRT64
   BOOST_CHECK_EQUAL(profile.getFieldOption(), FieldOptionEnum::CRT64);
 #endif
-  BOOST_CHECK_EQUAL(profile.getFieldPrimes().size(), 2);
+  BOOST_CHECK_EQUAL(profile.getFieldPrimes().size(), 2u);
 
   // Invalid string
   profile.setFieldOption("not_a_number");
@@ -76,10 +76,10 @@ BOOST_AUTO_TEST_CASE(interp_profile_getters_setters) {
   InterpProfile profile;
 
   profile.setVerifyStage(5);
-  BOOST_CHECK_EQUAL(profile.getVerifyStage(), 5);
+  BOOST_CHECK_EQUAL(profile.getVerifyStage(), 5u);
 
   profile.setVerifyFinal(10);
-  BOOST_CHECK_EQUAL(profile.getVerifyFinal(), 10);
+  BOOST_CHECK_EQUAL(profile.getVerifyFinal(), 10u);
 
   profile.setNumThreads(6);
   BOOST_CHECK_EQUAL(profile.getNumThreads(), 6u);

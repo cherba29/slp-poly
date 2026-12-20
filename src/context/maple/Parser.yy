@@ -75,7 +75,7 @@
   context::Table* table_;
 }
 
-%type <value_> value argument 
+%type <value_> value term factor power primary argument 
 %type <sum_> summation 
 %type <product_> product
 %type <values_> values arguments
@@ -97,15 +97,11 @@
 %token <realVal_> REAL
 
 %destructor { delete $$; } ID STRING BQSTRING INTEGER
-%destructor { delete $$; } value values
+%destructor { delete $$; } value term factor power primary values
+%destructor { delete $$; } summation product
 %destructor { delete $$; } argument arguments
 %destructor { delete $$; } table_entries
 %destructor { delete $$; } matrix_entries
-
-%left '+' '-'
-%left '*' '/'
-%left UMINUS
-%right '^'
 
 %start input_file
 
@@ -254,20 +250,23 @@ assignment
   ;
   
 value
-  : '(' value ')'  { $$ = $2;  }
-  | ID             { 
-    $$ = new ::context::Id(*$1); 
-    driver.getContext()->addIdentifier(*$1, false);
-  }
-  | INTEGER        { $$ = new ::context::Integer(*$1); }
-  | REAL           { $$ = new ::context::RealNumber($1); }
-  | STRING         { $$ = new ::context::String(*$1); }
-  | BQSTRING       { $$ = new ::context::String(*$1); }
-  | '[' values ']' { $$ = $2; }
-  | '-' value %prec UMINUS  { $$ = new ::context::Negation($2); }
+  : term           { $$ = $1; }
   | summation      { $$ = $1; }
+  ;
+
+term
+  : factor         { $$ = $1; }
   | product        { $$ = $1; }
-  | value '^' INTEGER          {
+  ;
+
+factor
+  : '-' factor     { $$ = new ::context::Negation($2); }
+  | power          { $$ = $1; }
+  ;
+
+power
+  : primary        { $$ = $1; }
+  | power '^' INTEGER {
     char * endConversion;  //!< Argument for strto*() functions
     unsigned int power = std::strtoul($3->c_str(), &endConversion, 10);
     if (errno == ERANGE) { // Overflow
@@ -286,6 +285,19 @@ value
       $$ = new ::context::Power($1, power); 
     }
   }
+  ;
+
+primary
+  : '(' value ')'  { $$ = $2;  }
+  | ID             { 
+    $$ = new ::context::Id(*$1); 
+    driver.getContext()->addIdentifier(*$1, false);
+  }
+  | INTEGER        { $$ = new ::context::Integer(*$1); }
+  | REAL           { $$ = new ::context::RealNumber($1); }
+  | STRING         { $$ = new ::context::String(*$1); }
+  | BQSTRING       { $$ = new ::context::String(*$1); }
+  | '[' values ']' { $$ = $2; }
   | DET '(' ID ')' { 
     ::context::Matrix* mtx = driver.getContext()->getMatrix(*$3);
     if (mtx->getNRows() == mtx->getNCols()) {
@@ -322,47 +334,47 @@ values
   }
   ;
 
-//  | value '-' value      { $$ = new ::context::Subtraction($1, $3); }
-//  | value '*' value      { $$ = new ::context::Multiplication($1, $3); }
-//  | value '/' value      { $$ = new ::context::Division($1, $3); }
-
-summation : value '+' value      { 
-    $$ = new ::context::Sum(); 
+summation
+  : term '+' term {
+    $$ = new ::context::Sum();
     $$->add($1);
     $$->add($3);
   }
-  | value '-' value      { 
-    $$ = new ::context::Sum(); 
+  | term '-' term {
+    $$ = new ::context::Sum();
     $$->add($1);
     $$->subtract($3);
   }
-  | summation '+' value {
+  | summation '+' term {
     $1->add($3);
     $$ = $1;
   }
-  | summation '-' value {
+  | summation '-' term {
     $1->subtract($3);
     $$ = $1;
   }
-  
-product : value '*' value      {   
-    $$ = new ::context::Product(); 
+  ;
+
+product
+  : factor '*' factor {
+    $$ = new ::context::Product();
     $$->multiply($1);
     $$->multiply($3);
   }
-  | value '/' value      {   
-    $$ = new ::context::Product(); 
+  | factor '/' factor {
+    $$ = new ::context::Product();
     $$->multiply($1);
     $$->divide($3);
   }
-  | product '*' value {
+  | product '*' factor {
     $1->multiply($3);
     $$ = $1;
   }
-  | product '/' value {
+  | product '/' factor {
     $1->divide($3);
     $$ = $1;
   }
+  ;
   
 table_entries
   : ID '=' value {

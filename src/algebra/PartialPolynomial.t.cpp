@@ -21,8 +21,8 @@ BOOST_AUTO_TEST_CASE(polynomial_basic_operations) {
   // Construct polynomial with 2 variables and 2 terms:
   // p(x, y) = 3 * x^2 * y^1 + 5 * x^1 * y^3
   Polynomial<F> p(varNames, 2);
-  BOOST_CHECK_EQUAL(p.getNumberOfVariables(), 2);
-  BOOST_CHECK_EQUAL(p.getNumberOfTerms(), 2);
+  BOOST_CHECK_EQUAL(p.getNumberOfVariables(), 2u);
+  BOOST_CHECK_EQUAL(p.getNumberOfTerms(), 2u);
   BOOST_CHECK_EQUAL(p.getVarName(0), "x");
   BOOST_CHECK_EQUAL(p.getVarName(1), "y");
   BOOST_CHECK_EQUAL(p.getShortName(), "[x,y]");
@@ -75,7 +75,7 @@ BOOST_AUTO_TEST_CASE(polynomial_remove_zero_terms_and_empty) {
 
   // Empty polynomial
   Polynomial<F> emptyP(varNames, 0);
-  BOOST_CHECK_EQUAL(emptyP.getNumberOfTerms(), 0);
+  BOOST_CHECK_EQUAL(emptyP.getNumberOfTerms(), 0u);
   BOOST_CHECK_EQUAL(emptyP.getMaxDegree(0), -1);
   BOOST_CHECK_EQUAL(emptyP.getMinDegree(0), -1);
   std::ostringstream ssEmpty;
@@ -92,7 +92,7 @@ BOOST_AUTO_TEST_CASE(polynomial_remove_zero_terms_and_empty) {
   p.setDegree(2, 0, 3);
 
   p.removeZeroTerms();
-  BOOST_CHECK_EQUAL(p.getNumberOfTerms(), 2);
+  BOOST_CHECK_EQUAL(p.getNumberOfTerms(), 2u);
   BOOST_CHECK(p.getCoeff(0).is(7));
   BOOST_CHECK(p.getCoeff(1).is(4));
   BOOST_CHECK_EQUAL(p.getDegree(0, 0), 1);

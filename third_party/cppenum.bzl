@@ -65,6 +65,7 @@ def gen_cppenum(enum_file, visibility = None):
     )
     cc_test(
         name = name + "_test",
+        size = "small",
         srcs = [
             name + ".t.cpp",
         ],

@@ -96,6 +96,7 @@ cc_library(
 
 cc_test(
     name = "perf_test",
+    size = "small",
     srcs = [
         "Perf.t.cpp",
     ],

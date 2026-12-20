@@ -355,9 +355,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(fourier_order, F, math::FieldTypes) {
   F omega2;
   F twoPow(2);
 
-  int depth;
-  // Maximum depth is is limited by max i where 2^i < Field size.
-  for (depth = 1; omega.hasInverse(); ++depth) {
+  unsigned int depth;
+  // Maximum depth is limited by max i where 2^i < Field size.
+  for (depth = 1u; omega.hasInverse(); ++depth) {
     old_omega = omega;
     omega2 = omega;
 

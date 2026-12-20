@@ -169,8 +169,6 @@ class Divide {
     test1.invertableRandom();
     F test2;
     test2.invertableRandom();
-    F test3;
-    F test4;
 
     uint64_t count = static_cast<uint64_t>(size) >> 4;
     const auto start = std::chrono::steady_clock::now();
@@ -210,8 +208,6 @@ class Inverse {
     test1.invertableRandom();
     F test2;
     test2.invertableRandom();
-    F test3;
-    F test4;
 
     uint64_t count = static_cast<uint64_t>(size) >> 4;
     const auto start = std::chrono::steady_clock::now();
@@ -251,8 +247,6 @@ class Power {
     test1.invertableRandom();
     F test2;
     test2.invertableRandom();
-    F test3;
-    F test4;
 
     unsigned int count = static_cast<uint64_t>(size) >> 4;
     const auto start = std::chrono::steady_clock::now();

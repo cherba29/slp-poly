@@ -150,8 +150,8 @@ BOOST_AUTO_TEST_CASE(command_line_advanced_options) {
   BOOST_CHECK_EQUAL(prof->getLogLevel(logging::LogModuleEnum::APPLICATION),
                     logging::LogLevelEnum::DEBUG);
   BOOST_CHECK(prof->getInterpProfile());
-  BOOST_CHECK_EQUAL(prof->getInterpProfile()->getVerifyStage(), 3);
-  BOOST_CHECK_EQUAL(prof->getInterpProfile()->getVerifyFinal(), 5);
+  BOOST_CHECK_EQUAL(prof->getInterpProfile()->getVerifyStage(), 3u);
+  BOOST_CHECK_EQUAL(prof->getInterpProfile()->getVerifyFinal(), 5u);
   BOOST_CHECK_EQUAL(prof->getInterpProfile()->getNumThreads(), 4u);
   BOOST_CHECK_EQUAL(prof->getInterpProfile()->getVarOrder(),
                     interp::VarOrderEnum::MAX_DEGREE);

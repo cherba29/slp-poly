@@ -51,6 +51,7 @@ cc_library(
 
 cc_test(
     name = "platform_test",
+    size = "small",
     srcs = ["Platform.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",

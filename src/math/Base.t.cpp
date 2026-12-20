@@ -8,11 +8,11 @@ BOOST_AUTO_TEST_SUITE(Base)
 
 BOOST_AUTO_TEST_CASE(intlog) {
   unsigned int p2w = math::intlog(0);
-  BOOST_CHECK_EQUAL(p2w, 0);
+  BOOST_CHECK_EQUAL(p2w, 0u);
   p2w = math::intlog(1);
-  BOOST_CHECK_EQUAL(p2w, 0);
+  BOOST_CHECK_EQUAL(p2w, 0u);
   p2w = math::intlog(2);
-  BOOST_CHECK_EQUAL(p2w, 1);
+  BOOST_CHECK_EQUAL(p2w, 1u);
   for (unsigned int i = 0; i < sizeof(int) * 8; ++i) {
     p2w = math::intlog(1 << i);
     BOOST_CHECK_EQUAL(p2w, i);

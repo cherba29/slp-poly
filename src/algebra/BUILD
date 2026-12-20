@@ -39,6 +39,7 @@ cc_library(
 
 cc_test(
     name = "partial_polynomial_test",
+    size = "small",
     srcs = ["PartialPolynomial.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",

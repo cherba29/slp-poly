@@ -67,6 +67,7 @@ cc_library(
 
 cc_test(
     name = "multi_index_map_test",
+    size = "small",
     srcs = ["MultiIndexMap.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",
@@ -105,6 +106,7 @@ cc_library(
 
 cc_test(
     name = "smart_assert_test",
+    size = "small",
     srcs = ["SmartAssert.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",
@@ -133,6 +135,7 @@ cc_library(
 
 cc_test(
     name = "timer_test",
+    size = "small",
     srcs = ["Timer.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",
@@ -164,6 +167,7 @@ cc_library(
 
 cc_test(
     name = "thread_pool_test",
+    size = "small",
     srcs = ["ThreadPool.t.cpp"],
     defines = [
         "BOOST_TEST_MAIN",

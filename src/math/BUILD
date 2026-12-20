@@ -25,6 +25,7 @@ cc_library(
 
 cc_test(
     name = "base_test",
+    size = "small",
     srcs = [
         "Base.t.cpp",
     ],
@@ -41,6 +42,7 @@ cc_test(
 
 cc_test(
     name = "field_test",
+    size = "small",
     srcs = [
         "Field.t.cpp",
     ],
@@ -58,6 +60,7 @@ cc_test(
 
 cc_test(
     name = "modular-x86_test",
+    size = "small",
     srcs = [
         "modular-x86.t.cpp",
     ],
@@ -74,6 +77,7 @@ cc_test(
 
 cc_test(
     name = "prime_test",
+    size = "small",
     srcs = [
         "Prime.t.cpp",
     ],
@@ -89,6 +93,7 @@ cc_test(
 
 cc_test(
     name = "vandermonde_test",
+    size = "small",
     srcs = [
         "Vandermonde.t.cpp",
     ],
