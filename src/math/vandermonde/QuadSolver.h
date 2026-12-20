@@ -6,6 +6,7 @@
  * @brief Implementation of quadratic vandermonde solver
  */
 
+#include "math/field/FieldTraits.h"
 #include "math/vandermonde/Solver.h"
 #include "util/ThreadPool.h"
 
@@ -26,6 +27,8 @@ namespace math::vandermonde {
  */
 template <typename F>
 class QuadSolver : public Solver<F> {
+  NTRP_ASSERT_FIELD_CONTRACT(F);
+
  public:
   QuadSolver(unsigned int size, const F* entries,
              util::ThreadPool* pool = nullptr);

@@ -1,6 +1,22 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
+    name = "field_traits",
+    strip_include_prefix = "/src",
+    hdrs = [
+        "FieldTraits.h",
+    ],
+    visibility = [
+        "//src/algebra:__pkg__",
+        "//src/eval:__pkg__",
+        "//src/interp:__pkg__",
+        "//src/math:__pkg__",
+        "//src/math/vandermonde:__pkg__",
+        "//src/run:__pkg__",
+    ],
+)
+
+cc_library(
     name = "crt",
     strip_include_prefix = "/src",
     hdrs = [

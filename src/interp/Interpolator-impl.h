@@ -677,6 +677,10 @@ std::vector<F> Interpolator<F>::solvePhaseA(E& evaluator,
   LAPP1_ << "Building Vandermonde Solver of size " << nTermsA;
   boost::shared_ptr<math::vandermonde::Solver<F> > vSolverA = vf_->newSolver(
       nTermsA, entries.vanEntrySetA.data(), nTermsB - 1, &pool_);
+  if (!vSolverA) {
+    throw std::runtime_error(
+        "Interpolator: failed to construct Phase-A Vandermonde solver");
+  }
 
   // Solve (nTermsB - 1) independent nTermsA x nTermsA Vandermonde systems in
   // parallel; each tB writes a unit-stride row of coeffByB.
@@ -819,6 +823,10 @@ Interpolator<F>::solvePhaseBAndAssemble(
   LAPP1_ << "Building Vandermonde Solver of size " << nTermsB;
   boost::shared_ptr<math::vandermonde::Solver<F> > vSolverB = vf_->newSolver(
       nTermsB, entries.vanEntrySetB.data(), nTermsA, &pool_);
+  if (!vSolverB) {
+    throw std::runtime_error(
+        "Interpolator: failed to construct Phase-B Vandermonde solver");
+  }
 
   LAPP1_ << "  solving " << std::setw(5) << std::right << nTermsA << " "
          << std::setw(4) << std::right << nTermsB << "x" << std::setw(4)

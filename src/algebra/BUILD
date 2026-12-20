@@ -13,6 +13,7 @@ cc_library(
     ],
     visibility = ["//src/interp:__pkg__"],
     deps = [
+        "//src/math/field:field_traits",
     ],
 )
 

@@ -6,6 +6,7 @@
  * @brief Implementation of Fast Fourier Vandermonde solver
  */
 
+#include "math/field/FieldTraits.h"
 #include "math/vandermonde/Solver.h"
 #include "util/ThreadPool.h"
 
@@ -98,6 +99,8 @@ namespace math::vandermonde {
 
 template <class F>
 class FFTSolver : public Solver<F> {
+  NTRP_ASSERT_FFT_FIELD_CONTRACT(F);
+
  public:
   /**
    * @brief Setup FFT transpose Vandermonde solver.

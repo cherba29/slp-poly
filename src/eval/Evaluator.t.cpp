@@ -250,4 +250,26 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(concurrent_eval_is_thread_safe, F, TestFields) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(unknown_instruction_throws_explicit_exceptions) {
+  using F = math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P31>;
+  eval::Instruction<F> badInstr(eval::InstructionEnum::UNKNOWN, 0, 0, 0);
+
+  boost::shared_ptr<std::vector<eval::Instruction<F> > > code(
+      new std::vector<eval::Instruction<F> >(1, badInstr));
+  boost::shared_ptr<eval::CodeAnnotation> ann(new eval::CodeAnnotation());
+  ann->setDataName(0, "x");
+
+  eval::Evaluator<F> ev(1, 1, code, ann);
+  F pt[1] = {F(2)};
+  BOOST_CHECK_THROW(ev(pt), std::runtime_error);
+
+  eval::InstructionMaxDegree degEst(1, 1);
+  BOOST_CHECK_THROW(ev.traceWith(degEst), std::runtime_error);
+
+  std::ostringstream oss;
+  BOOST_CHECK_THROW(oss << badInstr, std::invalid_argument);
+  eval::InstructionPrinter printer(oss, *ann);
+  BOOST_CHECK_THROW(ev.traceWith(printer), std::invalid_argument);
+}
+
 BOOST_AUTO_TEST_SUITE_END();

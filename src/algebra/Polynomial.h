@@ -5,6 +5,8 @@
  * @file Polynomial.h Definition of algebra::Polynomial
  */
 
+#include "math/field/FieldTraits.h"
+
 #include <algorithm>
 #include <ostream>
 #include <string>
@@ -22,6 +24,8 @@ namespace algebra {
 
 template <typename F>
 class Polynomial {
+  NTRP_ASSERT_FIELD_CONTRACT(F);
+
  public:
   /**
    * @brief Create polynomial with given variables and that many terms.

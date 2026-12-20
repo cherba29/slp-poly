@@ -12,6 +12,7 @@
 #include "interp/PrunningEnum.h"
 #include "interp/VandSolverFactory.h"
 #include "interp/VarOrderEnum.h"
+#include "math/field/FieldTraits.h"
 #include "math/util/prime.h"
 #include "util/ThreadPool.h"
 
@@ -22,6 +23,8 @@ namespace interp {
 
 template <typename F>
 class Interpolator {
+  NTRP_ASSERT_INTERPOLATOR_FIELD_CONTRACT(F);
+
  public:
   /**
    * @brief Contruct interpolator

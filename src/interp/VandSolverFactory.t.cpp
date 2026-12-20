@@ -116,6 +116,23 @@ BOOST_AUTO_TEST_CASE(independent_registries_are_isolated) {
   BOOST_CHECK_EQUAL(std::strcmp(algQuad, AlgEnum::VAL_OF_VAND_QUAD_SOLVE), 0);
   BOOST_CHECK_EQUAL(std::strcmp(algFft, AlgEnum::VAL_OF_VAND_FFT_SOLVE), 0);
   BOOST_CHECK(facMissing.getAlgName(64, 50) == nullptr);
+
+  // newSolver throws explicit exceptions rather than returning null pointers.
+  F entries[2] = {F(1), F(2)};
+  util::ThreadPool seqPool(1);
+  BOOST_CHECK_THROW(facMissing.newSolver(2, entries, 1, &seqPool),
+                    std::runtime_error);
+
+  boost::shared_ptr<PerfRegistry> emptyReg(new PerfRegistry());
+  interp::VandSolverFactory<F> facEmpty(interp::VandSolveTypeEnum::BEST,
+                                        emptyReg);
+  BOOST_CHECK_THROW(facEmpty.newSolver(2, entries, 1, &seqPool),
+                    std::runtime_error);
+
+  interp::VandSolverFactory<F> facUnknown(interp::VandSolveTypeEnum::UNKNOWN,
+                                          regQuad);
+  BOOST_CHECK_THROW(facUnknown.newSolver(2, entries, 1, &seqPool),
+                    std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_SUITE_END();

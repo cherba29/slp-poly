@@ -7,11 +7,14 @@
 
 #include "eval/Instruction.h"
 #include "eval/util/CodeAnnotation.h"
+#include "math/field/FieldTraits.h"
 #include "math/field/util/Field-Util.h"
 #include "util/log.h"
 
 #include <boost/function.hpp>
 #include <boost/shared_ptr.hpp>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #define LOG_MODULE ::logging::LogModuleEnum::EVALUATOR
@@ -24,6 +27,8 @@ namespace eval {
  */
 template <typename F>
 class Evaluator {
+  NTRP_ASSERT_EVALUATOR_FIELD_CONTRACT(F);
+
   int nVars_;
   bool homogenized_;
   std::vector<int> varOrder_; /**< variable order used during operator() call */
@@ -253,8 +258,11 @@ F Evaluator<F>::eval(const F* values, F* scratch) const {
         break;
       }
       default: {
-        LERR_ << "Unimplemented instruction: " << instr->getType().toString();
-        BOOST_ASSERT(false);
+        const std::string msg =
+            std::string("Evaluator: unimplemented instruction: ") +
+            instr->getType().toString();
+        LERR_ << msg;
+        throw std::runtime_error(msg);
       }
     }
   }

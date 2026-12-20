@@ -166,10 +166,7 @@ int runInterpolation(const runprofile::RunProfile& profile,
   LAPP1_ << "Variables " << varsStr.str();
 
   run::Interpolation interp(iprof);
-
-  interp.run(ctxtPtr, &(m["interpolation"]));
-
-  return 0;
+  return interp.run(ctxtPtr, &(m["interpolation"]));
 }
 
 ReturnValue saveData(const util::MultiIndexMap& storage,
@@ -216,10 +213,15 @@ int main(int argc, char* argv[]) {
 
   ReturnValue status = ReturnValue::UNKNOWN;
 
+  std::unique_ptr<runprofile::RunProfile> profile;
   try {
-    std::unique_ptr<runprofile::RunProfile> profile =
-        runprofile::factory::CommandLine::getRunProfile(argc, argv);
+    profile = runprofile::factory::CommandLine::getRunProfile(argc, argv);
+  } catch (const std::exception& e) {
+    LERR_ << e.what() << std::endl;
+    return ReturnValue::BAD_CMD_LINE_OPTION;
+  }
 
+  try {
     configureLogging(log_sink, *profile);
 
     LAPP1_ << "Run profile:" << std::endl << *profile;
@@ -251,10 +253,18 @@ int main(int argc, char* argv[]) {
         status = (0 != runMachineInfo(*profile, &m)) ? ReturnValue::UNKNOWN
                                                      : ReturnValue::SUCCESS;
         break;
-      case runprofile::ActionEnum::INTERPOLATE:
-        status = (0 != runInterpolation(*profile, &m)) ? ReturnValue::UNKNOWN
-                                                       : ReturnValue::SUCCESS;
+      case runprofile::ActionEnum::INTERPOLATE: {
+        const int rc = runInterpolation(*profile, &m);
+        if (rc == 0) {
+          status = ReturnValue::SUCCESS;
+        } else if (rc == ReturnValue::PARSE_ERROR ||
+                   rc == ReturnValue::DID_NOT_RUN) {
+          status = ReturnValue(rc);
+        } else {
+          status = ReturnValue::UNKNOWN;
+        }
         break;
+      }
       default:
         throw std::logic_error("Unknown/unimplemented action");
     }
@@ -263,12 +273,17 @@ int main(int argc, char* argv[]) {
     m["execution"]["end"] = util::getCurrentTimeString();
 
     if (profile->getOutputFileName().size() > 0) {
-      saveData(m, profile->getOutputFileName(), profile->isOverwrite());
+      const ReturnValue saveStatus =
+          saveData(m, profile->getOutputFileName(), profile->isOverwrite());
+      if (status == ReturnValue::SUCCESS &&
+          saveStatus != ReturnValue::SUCCESS) {
+        status = saveStatus;
+      }
     }
 
   } catch (const std::exception& e) {
     LERR_ << e.what() << std::endl;
-    status = ReturnValue::BAD_CMD_LINE_OPTION;
+    status = ReturnValue::UNKNOWN;
   }
 
   return status.getId();

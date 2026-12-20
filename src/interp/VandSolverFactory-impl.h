@@ -14,6 +14,8 @@
 #include "util/log.h"
 
 #include <boost/log/attributes/named_scope.hpp>
+#include <stdexcept>
+#include <string>
 
 #define LOG_MODULE ::logging::LogModuleEnum::VANDERMONDE
 
@@ -66,12 +68,17 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries, int nSolve,
     case VandSolveTypeEnum::BEST: {
       LTRC_ << "Building BEST Vandermonde of size: " << size;
       if (!perfRegistry_) {
-        LWRN_ << "VandSolverFactory(BEST) requires a PerfRegistry";
-        return boost::shared_ptr<math::vandermonde::Solver<F> >();
+        const char* msg = "VandSolverFactory(BEST): PerfRegistry is required";
+        LERR_ << msg;
+        throw std::runtime_error(msg);
       }
       long double diff;
       if (0 != detail::getQuadFFTDiff(*perfRegistry_, &diff, size, nSolve)) {
-        return boost::shared_ptr<math::vandermonde::Solver<F> >();
+        const char* msg =
+            "VandSolverFactory(BEST): missing complexity equations in "
+            "PerfRegistry";
+        LERR_ << msg;
+        throw std::runtime_error(msg);
       }
       // diff = quadTotTime - fftTotTime, so diff <= 0 means QUAD is faster
       // (or tied) and diff > 0 means FFT is faster.
@@ -89,8 +96,11 @@ VandSolverFactory<F>::newSolver(unsigned int size, const F* entries, int nSolve,
     }
     case VandSolveTypeEnum::UNKNOWN:
     default: {
-      LWRN_ << "Unknown vandermonde factory option " << choice_;
-      return boost::shared_ptr<math::vandermonde::Solver<F> >();
+      const std::string msg =
+          std::string("VandSolverFactory: unknown solver choice: ") +
+          choice_.toString();
+      LERR_ << msg;
+      throw std::invalid_argument(msg);
     }
   }
 }

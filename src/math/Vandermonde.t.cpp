@@ -422,4 +422,24 @@ BOOST_AUTO_TEST_CASE(vand_fft_parallel_large_kernels) {
       uint32_t, math::Prime<uint32_t>::A, math::Prime<uint32_t>::B> >();
 }
 
+BOOST_AUTO_TEST_CASE(vand_error_handling_throws_consistently) {
+  using F = math::field::Field_uint<uint32_t, math::Prime<uint32_t>::P31>;
+  util::ThreadPool seqPool(1);
+
+  // Zero-size FFTSolver throws std::invalid_argument.
+  BOOST_CHECK_THROW((math::vandermonde::FFTSolver<F>(0, nullptr, &seqPool)),
+                    std::invalid_argument);
+
+  // Singular Vandermonde matrices (duplicate entries) throw std::runtime_error
+  // in both FFTSolver (during setup) and QuadSolver (during solveTranspose).
+  F dupEntries[3] = {F(3), F(3), F(5)};
+  BOOST_CHECK_THROW((math::vandermonde::FFTSolver<F>(3, dupEntries, &seqPool)),
+                    std::runtime_error);
+
+  math::vandermonde::QuadSolver<F> qSolver(3, dupEntries, &seqPool);
+  F rhs[3] = {F(1), F(2), F(3)};
+  F out[3];
+  BOOST_CHECK_THROW(qSolver.solveTranspose(rhs, out), std::runtime_error);
+}
+
 BOOST_AUTO_TEST_SUITE_END();

@@ -49,6 +49,7 @@ cc_library(
         "//src/eval:code_generator",
         "//src/eval:univ_evaluator",
         "//src/eval/util:instruction_max_degree",
+        "//src/math/field:field_traits",
         "//src/math/util:modular-x86",
         "//src/math/util:prime",
         "//src/math/util:random",

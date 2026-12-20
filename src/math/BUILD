@@ -49,6 +49,7 @@ cc_test(
         "BOOST_TEST_DYN_LINK",
     ],
     deps = [
+        "//src/math/field:field_traits",
         "//src/operation/field:setup",
         "@boost//:test.so",
         "@boost//:timer",

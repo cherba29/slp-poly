@@ -1,3 +1,4 @@
+#include "math/field/FieldTraits.h"
 #include "operation/field/setup.h"
 
 #include <boost/test/unit_test.hpp>
@@ -834,6 +835,41 @@ BOOST_AUTO_TEST_CASE(test_field_mod_params_alignment) {
           64u,
       0u);
 #endif
+}
+
+// Verifies every field in math::FieldTypes satisfies all compile-time field
+// contracts (core field, evaluator, FFT, and interpolator).
+BOOST_AUTO_TEST_CASE_TEMPLATE(test_field_traits_positive, F, math::FieldTypes) {
+  static_assert(math::field::is_field_v<F>, "F must satisfy is_field_v");
+  static_assert(math::field::is_evaluator_field_v<F>,
+                "F must satisfy is_evaluator_field_v");
+  static_assert(math::field::is_fft_field_v<F>,
+                "F must satisfy is_fft_field_v");
+  static_assert(math::field::is_interpolator_field_v<F>,
+                "F must satisfy is_interpolator_field_v");
+  BOOST_CHECK(math::field::is_interpolator_field_v<F>);
+}
+
+// Verifies non-field and incomplete types are cleanly rejected at compile time.
+BOOST_AUTO_TEST_CASE(test_field_traits_negative) {
+  struct IncompleteField {
+    using ubase_type = uint32_t;
+    using sbase_type = int32_t;
+  };
+
+  static_assert(!math::field::is_field_v<int>, "int is not a Field");
+  static_assert(!math::field::is_field_v<double>, "double is not a Field");
+  static_assert(!math::field::is_field_v<std::string>,
+                "std::string is not a Field");
+  static_assert(!math::field::is_field_v<IncompleteField>,
+                "IncompleteField is missing required field ops");
+  static_assert(!math::field::is_fft_field_v<IncompleteField>,
+                "IncompleteField is not an FFT field");
+  static_assert(!math::field::is_evaluator_field_v<IncompleteField>,
+                "IncompleteField is not an evaluator field");
+  static_assert(!math::field::is_interpolator_field_v<IncompleteField>,
+                "IncompleteField is not an interpolator field");
+  BOOST_CHECK(!math::field::is_field_v<IncompleteField>);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

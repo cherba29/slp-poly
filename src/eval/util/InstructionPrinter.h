@@ -10,6 +10,8 @@
 
 #include <iomanip>
 #include <ostream>
+#include <stdexcept>
+#include <string>
 
 namespace eval {
 
@@ -21,9 +23,11 @@ std::ostream& operator<<(std::ostream& os, const eval::Instruction<F>& instr) {
     case InstructionEnum::ADD:
     case InstructionEnum::SUB:
     case InstructionEnum::MUL:
+    case InstructionEnum::DIV:
       os << std::setw(4) << instr.getSource1();
       os << ", " << std::setw(4) << instr.getSource2();
       break;
+    case InstructionEnum::DET2P:
     case InstructionEnum::DET:
     case InstructionEnum::POW:
       os << std::setw(4) << instr.getSource1();
@@ -32,9 +36,11 @@ std::ostream& operator<<(std::ostream& os, const eval::Instruction<F>& instr) {
     case InstructionEnum::ADDC:
     case InstructionEnum::SUBC:
     case InstructionEnum::MULC:
+    case InstructionEnum::DIVC:
       os << std::setw(4) << instr.getSource1();
       os << ", " << std::setw(4) << "F(" << instr.getConstant() << ")";
       break;
+    case InstructionEnum::SETM2P:
     case InstructionEnum::SETM:
     case InstructionEnum::SET:
       os << std::setw(4) << "F(" << instr.getConstant() << ")";
@@ -42,14 +48,15 @@ std::ostream& operator<<(std::ostream& os, const eval::Instruction<F>& instr) {
     case InstructionEnum::SUBFROM:
     case InstructionEnum::ADDTO:
     case InstructionEnum::MULBY:
+    case InstructionEnum::DIVBY:
     case InstructionEnum::COPY:
     case InstructionEnum::NEG:
       os << std::setw(4) << instr.getSource1();
       break;
     default:
-      BOOST_ASSERT(false);
-      os << std::setw(4) << "<ERR>";
-      break;
+      throw std::invalid_argument(
+          std::string("InstructionPrinter: unknown instruction: ") +
+          instr.getType().toString());
   }
   return os;
 }
@@ -82,6 +89,7 @@ class InstructionPrinter {
       case InstructionEnum::ADD:
       case InstructionEnum::SUB:
       case InstructionEnum::MUL:
+      case InstructionEnum::DIV:
         os_ << std::setw(4) << ann_.getDataName(instr.getSource1()) << " ("
             << instr.getSource1() << ")";
         os_ << ", " << std::setw(4) << ann_.getDataName(instr.getSource2())
@@ -97,10 +105,12 @@ class InstructionPrinter {
       case InstructionEnum::ADDC:
       case InstructionEnum::SUBC:
       case InstructionEnum::MULC:
+      case InstructionEnum::DIVC:
         os_ << std::setw(4) << ann_.getDataName(instr.getSource1()) << " ("
             << instr.getSource1() << ")";
         os_ << ", " << std::setw(4) << "F(" << instr.getConstant() << ")";
         break;
+      case InstructionEnum::SETM2P:
       case InstructionEnum::SETM:
       case InstructionEnum::SET:
         os_ << std::setw(4) << "F(" << instr.getConstant() << "), "
@@ -109,14 +119,16 @@ class InstructionPrinter {
       case InstructionEnum::SUBFROM:
       case InstructionEnum::ADDTO:
       case InstructionEnum::MULBY:
+      case InstructionEnum::DIVBY:
       case InstructionEnum::COPY:
       case InstructionEnum::NEG:
         os_ << std::setw(4) << ann_.getDataName(instr.getSource1()) << " ("
             << instr.getSource1() << ")";
         break;
       default:
-        os_ << std::setw(4) << "<ERR>";
-        break;
+        throw std::invalid_argument(
+            std::string("InstructionPrinter: unknown instruction: ") +
+            instr.getType().toString());
     }
     os_ << std::endl;
   }

@@ -12,12 +12,13 @@
 
 #include "math/fft/algorithm.h"
 #include "math/util/modular-x86.h"
-#include "util/SmartAssert.h"
 #include "util/ThreadPool.h"
 
 #include <algorithm>
 #include <atomic>
 #include <boost/scoped_array.hpp>
+#include <sstream>
+#include <stdexcept>
 
 namespace math::vandermonde {
 
@@ -82,7 +83,9 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries,
     : size_(size),
       logsize_(math::intlog(size_)),  // size_ <= 2^logsize_
       pool_((pool != nullptr) ? pool : &util::ThreadPool::global()) {
-  ASSERT0(size > 0).msg("FFTVandermonde<F> cant initialize with zero size");
+  if (size == 0) {
+    throw std::invalid_argument("FFTSolver: cannot initialize with zero size");
+  }
 
   unsigned int i;
 
@@ -178,9 +181,12 @@ FFTSolver<F>::FFTSolver(unsigned int size, const F* entries,
   this->evaluate(deriv.data(), scalars_.data());
 
   for (i = 0; i < size_; ++i) {
-    ASSERT0(scalars_[i].hasInverse())
-    (i)(scalars_[i])(size_ - 1).msg(
-        "FFTVandermonde.solveTranspose element has no inverse ");
+    if (!scalars_[i].hasInverse()) {
+      std::ostringstream errs;
+      errs << "FFTSolver: entry " << i << " divisor " << scalars_[i]
+           << " has no inverse";
+      throw std::runtime_error(errs.str());
+    }
   }
   // Batch-invert all alpha_i once via Montgomery's trick (1 inversion + O(n)
   // multiplications) so solveTranspose only performs a bulk multiply.

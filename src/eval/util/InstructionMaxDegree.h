@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <iomanip>
 #include <ostream>
+#include <stdexcept>
+#include <string>
 
 #define LOG_MODULE ::logging::LogModuleEnum::INSTRUCTIONMAXDEGREE
 
@@ -213,6 +215,7 @@ class InstructionMaxDegree {
       case InstructionEnum::COPY:
       case InstructionEnum::DIVC:
       case InstructionEnum::MULC:
+      case InstructionEnum::SUBC:
       case InstructionEnum::ADDC: {
         destDegs = getExponent(instr.getSource1());
         LDBG_ << instructionCounter_ << " " << instr.getType().toString() << " "
@@ -259,10 +262,11 @@ class InstructionMaxDegree {
       }
 
       default: {
-        ASSERT0(false)
-        (instructionCounter_)(instr.getType().toString())
-            .error("Unknown instruction");
-        break;
+        const std::string msg =
+            std::string("InstructionMaxDegree: unknown instruction: ") +
+            instr.getType().toString();
+        LERR_ << msg;
+        throw std::runtime_error(msg);
       }
     }
     ++instructionCounter_;

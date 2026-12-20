@@ -40,6 +40,7 @@ cc_library(
     deps = [
         ":instruction",
         "//src/eval/util:code_annotation",
+        "//src/math/field:field_traits",
         "//src/math/field/util",
     ],
 )
