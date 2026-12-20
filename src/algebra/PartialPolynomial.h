@@ -85,9 +85,11 @@ class PartialPolynomial {
                            const PartialPolynomial&>
       OrderByFunctor;
 
-  typedef std::binary_function<const PartialPolynomial&,
-                               const PartialPolynomial&, bool>
-      Compare;
+  struct Compare {
+    typedef const PartialPolynomial& first_argument_type;
+    typedef const PartialPolynomial& second_argument_type;
+    typedef bool result_type;
+  };
 
   struct MinDegOrder : public Compare {
     bool operator()(const PartialPolynomial& x,
@@ -121,10 +123,13 @@ class PartialPolynomial {
   };
   // define order for shared_ptr in terms of installed order by functor,
   // which can be any of the above predicates
-  class PtrOrder
-      : public std::binary_function<const boost::shared_ptr<PartialPolynomial>&,
-                                    const boost::shared_ptr<PartialPolynomial>&,
-                                    bool> {
+  class PtrOrder {
+   public:
+    typedef const boost::shared_ptr<PartialPolynomial>& first_argument_type;
+    typedef const boost::shared_ptr<PartialPolynomial>& second_argument_type;
+    typedef bool result_type;
+
+   private:
     // Functor taking two ppols returning bool
     OrderByFunctor order_;
 

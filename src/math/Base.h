@@ -29,10 +29,6 @@ typedef unsigned __int128 u_int128_t;
 #else
 #define __forceinline __inline__
 #endif
-typedef int int32_t __attribute__((__mode__(__SI__)));
-typedef unsigned int uint32_t __attribute__((__mode__(__SI__)));
-typedef int int64_t __attribute__((__mode__(__DI__)));
-typedef unsigned int uint64_t __attribute__((__mode__(__DI__)));
 
 #ifdef __LP64__
 typedef int int128_t __attribute__((mode(TI)));

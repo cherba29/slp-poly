@@ -32,22 +32,66 @@ Its runtime scales with the **number of non-zero terms in the final polynomial**
 
 ## Prerequisites
 
-`slp-poly` is built with **Bazel** on Linux (x86_64 recommended for AVX2 and 64-bit optimizations). Bazel automatically downloads and builds Boost 1.92.0, `yaml-cpp`, and other C++ dependencies on the first build—you do **not** need to install Boost manually.
+`slp-poly` is built with **Bazel** on Linux (x86_64 recommended for AVX2 and 64-bit optimizations) and macOS. Bazel automatically downloads and builds Boost 1.92.0, `yaml-cpp`, and other C++ dependencies on the first build—you do **not** need to install Boost manually.
 
 Install the following host tools:
 
 - **Bazel 9.3.2** (pinned in `.bazelversion`) — installing [Bazelisk](https://github.com/bazelbuild/bazelisk) is recommended so the exact Bazel version is fetched automatically.
-- **GCC (`g++`)** with C++17 support (tested with GCC 11+).
-- **Flex** and **Bison** (for generating the SLP lexer and parser).
-- **Python 3** with **PyYAML** (`yaml` module, used during code generation).
+- **C++17 compiler** — GCC (`g++` 11+) on Linux, or Apple Clang (via Xcode Command Line Tools) on macOS.
+- **Flex** and **Bison 2.4+** (3.x recommended, for generating the SLP lexer and parser).
+- **Python 3** with **PyYAML** (`yaml`) and **Mako** (`mako`) (used during `cppenum` code generation and integration tests).
 - **Git** (and network access on the first build to fetch external dependencies).
 
-On Ubuntu / Debian:
+### Ubuntu / Debian
 
 ```bash
 sudo apt update
-sudo apt install build-essential flex bison python3 python3-yaml git
+sudo apt install build-essential flex bison python3 python3-yaml python3-mako git
 ```
+
+### macOS
+
+1. **Install Xcode Command Line Tools** (provides Apple Clang, `flex`, `FlexLexer.h`, and `git`):
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. **Install Bazelisk, GNU Bison 3.x, and Python 3 via [Homebrew](https://brew.sh/)**:
+
+   macOS ships GNU Bison 2.3 at `/usr/bin/bison`, which is too old for the `%code` directives in `src/context/maple/Parser.yy`. Install Bison 3.x from Homebrew (the Bazel build automatically detects Homebrew's keg-only Bison at `/opt/homebrew/opt/bison/bin` and `/usr/local/opt/bison/bin`):
+
+   ```bash
+   brew install bazelisk bison python
+   ```
+
+3. **Install Python build/test dependencies (`PyYAML` and `Mako`)**:
+
+   Create and activate a virtual environment (avoids Homebrew's PEP 668 externally-managed Python restriction):
+
+   ```bash
+   python3 -m venv ~/.venv/slp-poly
+   source ~/.venv/slp-poly/bin/activate
+   pip install pyyaml mako
+   ```
+
+4. **Forward `PATH` to Bazel actions and tests**:
+
+   Bazel runs actions and tests with a sanitized `PATH` (`/bin:/usr/bin:/usr/local/bin`), which otherwise misses your activated Python virtual environment (or Homebrew `python3`). Pass `--action_env=PATH` (and `--test_env=PATH` for `bazel test`):
+
+   ```bash
+   bazel build --action_env=PATH -c opt //:slp-poly
+   bazel test --action_env=PATH --test_env=PATH //...
+   ```
+
+   Or persist both for your user in `~/.bazelrc`:
+
+   ```bash
+   cat >> ~/.bazelrc <<'EOF'
+   build --action_env=PATH
+   test --test_env=PATH
+   EOF
+   ```
 
 ---
 

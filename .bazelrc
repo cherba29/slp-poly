@@ -1,4 +1,17 @@
 
+# Require C++17 (Apple Clang defaults to C++14).
+build --cxxopt=-std=c++17
+
+# Enable OS-specific flags (e.g. build:macos).
+common --enable_platform_specific_config
+
+# Target macOS 11.0+ for C++17 aligned allocation and modern libc++ support.
+# Undefine apple_support's default -DDEBUG=1 macro, which collides with
+# LevelEnum::DEBUG and LogLevelEnum::DEBUG.
+build:macos --macos_minimum_os=11.0
+build:macos --host_macos_minimum_os=11.0
+build:macos --copt=-UDEBUG
+
 # Define set of fields to compile code for.
 build --copt=-DFIELD_A32
 # build --copt=-DFIELD_B32

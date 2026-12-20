@@ -184,7 +184,7 @@ General Options:
         '^slp-poly - Polynomial Interpolator \(slp-poly\) Version ' 
         '[0-9]+\.[0-9]+\.[0-9]+ Commit [a-z0-9]\n\n$')
     try:
-      data = yaml.load(content)
+      data = yaml.safe_load(content)
     except Exception as e:
       self.fail('Failed to parse\n{}\n\n{}'.format(content, e))
     self.assertEqual(output_file, data['output']['filename'])

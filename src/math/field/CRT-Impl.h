@@ -515,7 +515,7 @@ __forceinline CRT<UIntType>* CRT<UIntType>::allocSq2p(unsigned int size) {
   unsigned int j;
   for (i = 0; i < size; ++i) {
     for (j = 0; j < size; ++j) {
-      buff[(i << sz2p) + j]._vals = reinterpret_cast<ubase_type*>(
+      buff[(i << sz2p) + j].vals_ = reinterpret_cast<ubase_type*>(
           cBuff + (i * size + j) * sizeof(ubase_type) * nPrimes_);
     }
     for (; j < sz2p; ++j) buff[(i << sz2p) + j].vals_ = NULL;
@@ -545,7 +545,8 @@ void CRT<UIntType>::setPrimes(const ubase_type* prs, int n) {
 
   ASSERT1((prm = std::find_if(
                prs, prs + n,
-               std::not1(std::ptr_fun(maybe_prime<ubase_type>)))) == prs + n)
+               [](ubase_type p) { return !maybe_prime<ubase_type>(p); })) ==
+          prs + n)
   (prm - prs)(n).debug("A value in passed in array is not a prime");
 
   delete[] primes_;

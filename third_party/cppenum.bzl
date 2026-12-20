@@ -16,6 +16,7 @@ def _impl(ctx):
         ],
         progress_message = "Generating from %s" % input_file.short_path,
         executable = ctx.executable._gen_tool,
+        use_default_shell_env = True,
     )
 
 _gen_cppenum = rule(
